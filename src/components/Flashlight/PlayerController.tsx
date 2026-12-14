@@ -35,6 +35,8 @@ export const PlayerController: React.FC = () => {
   const targetPosVec = useRef(new THREE.Vector3());
   const lookDirVec = useRef(new THREE.Vector3());
   const rightOffsetVec = useRef(new THREE.Vector3());
+  const smoothLookVel = useRef({ yaw: 0, pitch: 0 });
+  const currentVel = useRef({ x: 0, z: 0 });
   const isTouchDeviceRef = useRef(
     typeof window !== 'undefined' &&
       ('ontouchstart' in window || navigator.maxTouchPoints > 0)
@@ -304,6 +306,8 @@ export const PlayerController: React.FC = () => {
     if (playerRuntime.resetPosition) {
       playerRuntime.position = { x: 0, y: EYE_HEIGHT, z: 4.2 };
       playerRuntime.rotation = { yaw: 0, pitch: 0 };
+      smoothLookVel.current = { yaw: 0, pitch: 0 };
+      currentVel.current = { x: 0, z: 0 };
       playerRuntime.resetPosition = false;
     }
 
@@ -313,13 +317,32 @@ export const PlayerController: React.FC = () => {
       state.inspectedDocument || state.activePuzzleId || state.showJournal
     );
 
-    if (!modalOpen && (playerRuntime.mobileInput.lookDeltaX !== 0 || playerRuntime.mobileInput.lookDeltaY !== 0)) {
-      const sens = 0.004 * state.settings.mouseSensitivity;
-      playerRuntime.rotation.yaw -= playerRuntime.mobileInput.lookDeltaX * sens;
-      playerRuntime.rotation.pitch = Math.max(
-        -Math.PI / 2.25,
-        Math.min(Math.PI / 2.25, playerRuntime.rotation.pitch - playerRuntime.mobileInput.lookDeltaY * sens)
-      );
+    // Smooth touch camera rotation using consecutive pointer deltas (no Pointer Lock needed)
+    if (!modalOpen) {
+      const lookSens = 0.0052 * state.settings.mouseSensitivity;
+      if (playerRuntime.mobileInput.lookDeltaX !== 0 || playerRuntime.mobileInput.lookDeltaY !== 0) {
+        // Swipe right (+dx) -> turn right (-yaw); Swipe up (-dy) -> look up (+pitch)
+        smoothLookVel.current.yaw -= playerRuntime.mobileInput.lookDeltaX * lookSens;
+        smoothLookVel.current.pitch -= playerRuntime.mobileInput.lookDeltaY * lookSens;
+        playerRuntime.mobileInput.lookDeltaX = 0;
+        playerRuntime.mobileInput.lookDeltaY = 0;
+      }
+
+      if (Math.abs(smoothLookVel.current.yaw) > 0.0001 || Math.abs(smoothLookVel.current.pitch) > 0.0001) {
+        const lookAlpha = 1 - Math.exp(-26 * delta);
+        const stepYaw = smoothLookVel.current.yaw * lookAlpha;
+        const stepPitch = smoothLookVel.current.pitch * lookAlpha;
+        playerRuntime.rotation.yaw += stepYaw;
+        playerRuntime.rotation.pitch = Math.max(
+          -Math.PI / 2.25,
+          Math.min(Math.PI / 2.25, playerRuntime.rotation.pitch + stepPitch)
+        );
+        smoothLookVel.current.yaw -= stepYaw;
+        smoothLookVel.current.pitch -= stepPitch;
+      }
+    } else {
+      smoothLookVel.current.yaw = 0;
+      smoothLookVel.current.pitch = 0;
       playerRuntime.mobileInput.lookDeltaX = 0;
       playerRuntime.mobileInput.lookDeltaY = 0;
     }
@@ -336,7 +359,8 @@ export const PlayerController: React.FC = () => {
       moveRight += playerRuntime.mobileInput.moveX;
     }
 
-    const moving = Math.abs(moveForward) > 0.05 || Math.abs(moveRight) > 0.05;
+    const inputMag = Math.hypot(moveForward, moveRight);
+    const moving = inputMag > 0.05;
     const running =
       moving &&
       (keys.current['ShiftLeft'] || keys.current['ShiftRight'] || playerRuntime.mobileInput.running);
@@ -356,11 +380,23 @@ export const PlayerController: React.FC = () => {
       dz /= len;
     }
 
+    // Frame-rate-independent smooth acceleration & crisp stop on release
+    const targetVx = moving ? dx * speed : 0;
+    const targetVz = moving ? dz * speed : 0;
+    const accelAlpha = 1 - Math.exp(-(moving ? 16 : 26) * delta);
+    currentVel.current.x += (targetVx - currentVel.current.x) * accelAlpha;
+    currentVel.current.z += (targetVz - currentVel.current.z) * accelAlpha;
+
+    if (!moving && Math.hypot(currentVel.current.x, currentVel.current.z) < 0.02) {
+      currentVel.current.x = 0;
+      currentVel.current.z = 0;
+    }
+
     const resolved = collisionSystem.resolveMovement(
       playerRuntime.position.x,
       playerRuntime.position.z,
-      playerRuntime.position.x + dx * speed * delta,
-      playerRuntime.position.z + dz * speed * delta,
+      playerRuntime.position.x + currentVel.current.x * delta,
+      playerRuntime.position.z + currentVel.current.z * delta,
       state.openedDoors
     );
 
