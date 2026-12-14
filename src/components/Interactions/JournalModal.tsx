@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { motion } from 'framer-motion';
 import { Award, BookOpen, CheckCircle2, KeyRound, Lock, Sparkles, X } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
@@ -22,6 +22,11 @@ export const JournalModal: React.FC = () => {
   const solvedPuzzles = useGameStore((s) => s.solvedPuzzles);
   const achievements = useGameStore((s) => s.achievements);
   const discoveredSecrets = useGameStore((s) => s.discoveredSecrets);
+  const forceMobileControls = useGameStore((s) => s.settings.forceMobileControls);
+  const isTouchDevice =
+    forceMobileControls ||
+    (typeof window !== 'undefined' &&
+      ('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth <= 900));
 
   const tab = journalTab;
   const setTab = (next: 'clues' | 'rooms' | 'achievements') => setShowJournal(true, next);
@@ -212,9 +217,19 @@ export const JournalModal: React.FC = () => {
         </div>
 
         <div className="mt-4 pt-3 border-t border-[#241c1c] text-center">
-          <span className="font-cinzel text-[10px] tracking-[0.28em] text-[#888] uppercase">
-            PRESS ENTER OR ESC TO CLOSE
-          </span>
+          {isTouchDevice ? (
+            <button
+              type="button"
+              onClick={handleClose}
+              className="px-5 py-2 bg-[#161212] active:bg-[#2a1010] border border-[#3a2020] font-cinzel text-[10px] tracking-[0.28em] text-[#d8cfc5] uppercase cursor-pointer"
+            >
+              CLOSE JOURNAL
+            </button>
+          ) : (
+            <span className="font-cinzel text-[10px] tracking-[0.28em] text-[#888] uppercase">
+              PRESS ENTER OR ESC TO CLOSE
+            </span>
+          )}
         </div>
       </motion.div>
     </div>

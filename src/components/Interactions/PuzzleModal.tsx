@@ -22,6 +22,11 @@ export const PuzzleModal: React.FC = () => {
   const closePuzzle = useGameStore((s) => s.closePuzzle);
   const markPuzzleSolved = useGameStore((s) => s.markPuzzleSolved);
   const showSubtitle = useGameStore((s) => s.showSubtitle);
+  const forceMobileControls = useGameStore((s) => s.settings.forceMobileControls);
+  const isTouchDevice =
+    forceMobileControls ||
+    (typeof window !== 'undefined' &&
+      ('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth <= 900));
 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -80,7 +85,11 @@ export const PuzzleModal: React.FC = () => {
         codeInput: '',
         attempts: roomState.attempts + 1,
       });
-      setErrorMsg('Incorrect combination. Check your Journal [J] for discovered clues.');
+      setErrorMsg(
+        isTouchDevice
+          ? 'Incorrect combination. Check your Journal for discovered clues.'
+          : 'Incorrect combination. Check your Journal [J] for discovered clues.'
+      );
     }
   };
 
@@ -251,9 +260,19 @@ export const PuzzleModal: React.FC = () => {
             </p>
           )}
           <div className="text-center pt-1">
-            <span className="font-cinzel text-[10px] tracking-[0.26em] text-[#777] uppercase">
-              PRESS ENTER OR ESC TO CLOSE
-            </span>
+            {isTouchDevice ? (
+              <button
+                type="button"
+                onClick={handleCloseAndResume}
+                className="px-5 py-2 bg-[#161212] active:bg-[#2a1010] border border-[#3a2020] font-cinzel text-[10px] tracking-[0.26em] text-[#d8cfc5] uppercase cursor-pointer"
+              >
+                CLOSE PUZZLE
+              </button>
+            ) : (
+              <span className="font-cinzel text-[10px] tracking-[0.26em] text-[#777] uppercase">
+                PRESS ENTER OR ESC TO CLOSE
+              </span>
+            )}
           </div>
         </div>
       </motion.div>

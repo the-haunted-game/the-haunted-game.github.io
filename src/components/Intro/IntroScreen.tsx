@@ -238,13 +238,19 @@ export const IntroScreen: React.FC = () => {
               )}
             </div>
 
-            <div className="mt-10 flex flex-wrap justify-center gap-x-6 gap-y-2 text-[10px] md:text-xs tracking-[0.22em] text-[#666] uppercase font-inter">
+            <div className="mt-10 hidden sm:flex flex-wrap justify-center gap-x-6 gap-y-2 text-[10px] md:text-xs tracking-[0.22em] text-[#666] uppercase font-inter">
               <span>WASD — Move</span>
               <span>Mouse — Look</span>
               <span>Shift — Run</span>
               <span>F — Flashlight</span>
               <span>E — Interact</span>
+              <span>J — Journal</span>
               <span>ESC — Pause</span>
+            </div>
+            <div className="mt-8 flex sm:hidden flex-wrap justify-center gap-x-4 gap-y-1.5 text-[10px] tracking-[0.2em] text-[#777] uppercase font-inter">
+              <span>Joystick — Move</span>
+              <span>Swipe — Look</span>
+              <span>Tap Objects — Interact</span>
             </div>
           </motion.div>
         )}

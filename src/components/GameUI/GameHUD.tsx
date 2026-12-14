@@ -92,8 +92,8 @@ export const GameHUD: React.FC = () => {
         </div>
       )}
 
-      {/* Top-Left: Standardized Objective Panel (shows ONLY the current active objective) */}
-      <div className="absolute top-4 left-4 sm:top-5 sm:left-5 w-64 sm:w-80 bg-[#070708]/75 border border-[#221c1c] px-3.5 py-2.5 backdrop-blur-[2px]">
+      {/* Top-Left: Standardized Objective Panel (responsive width avoids overlapping top-right buttons on narrow phones) */}
+      <div className="absolute top-3 left-3 sm:top-5 sm:left-5 w-[calc(100vw-156px)] max-w-[260px] sm:max-w-none sm:w-80 bg-[#070708]/75 border border-[#221c1c] px-3 py-2 sm:px-3.5 sm:py-2.5 backdrop-blur-[2px]">
         <div className="flex items-center justify-between gap-2">
           <span className="font-cinzel text-[10px] tracking-[0.26em] text-[#A00000] uppercase">
             STAGE {currentLevel.toString().padStart(2, '0')} / 10
@@ -262,9 +262,9 @@ export const GameHUD: React.FC = () => {
         </div>
       )}
 
-      {/* Center-Bottom: Minimal Interaction Prompt */}
+      {/* Center-Bottom: Desktop-Only [E] Interaction Prompt (NEVER shown on mobile!) */}
       <AnimatePresence>
-        {interactionPrompt && !anyModalOpen && (
+        {interactionPrompt && !anyModalOpen && !showMobileUI && (
           <motion.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
@@ -282,7 +282,7 @@ export const GameHUD: React.FC = () => {
         )}
       </AnimatePresence>
 
-      {/* Atmospheric Subtitles */}
+      {/* Atmospheric Subtitles (elevated cleanly above mobile controls so zero overlap) */}
       <AnimatePresence>
         {subtitle && (
           <motion.div
@@ -290,7 +290,9 @@ export const GameHUD: React.FC = () => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="absolute bottom-10 left-1/2 -translate-x-1/2 max-w-lg px-5 py-2 bg-[#030303]/80 text-center"
+            className={`absolute ${
+              showMobileUI ? 'bottom-44' : 'bottom-10'
+            } left-1/2 -translate-x-1/2 max-w-[88vw] sm:max-w-lg px-4 py-1.5 bg-[#030303]/80 text-center`}
           >
             <p className="font-cinzel text-xs sm:text-sm tracking-[0.14em] text-[#d6d0c8] italic">
               {subtitle.text}
@@ -441,7 +443,7 @@ export const GameHUD: React.FC = () => {
 
               <div className="mt-6 pt-4 border-t border-[#25201c] flex flex-col sm:flex-row items-center justify-between gap-3">
                 <span className="font-cinzel text-[10px] tracking-[0.26em] text-[#8a8278] uppercase">
-                  PRESS ENTER OR ESC TO CLOSE
+                  {showMobileUI ? 'TAP CLOSE TO CONTINUE' : 'PRESS ENTER OR ESC TO CLOSE'}
                 </span>
                 <button
                   onClick={() => {

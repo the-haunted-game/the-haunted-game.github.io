@@ -32,28 +32,34 @@ const CinematicAtmosphere: React.FC = () => {
 
 export const AsylumWorld: React.FC = () => {
   const quality = useGameStore((s) => s.settings.graphicsQuality);
+  const isMobile =
+    typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
   useEffect(() => {
-    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
     if (isMobile && useGameStore.getState().settings.graphicsQuality === 'high') {
       useGameStore.getState().updateSettings({ graphicsQuality: 'medium' });
     }
     return () => {
       textureGenerator.disposeAll();
     };
-  }, []);
+  }, [isMobile]);
 
-  const dpr: [number, number] =
-    quality === 'low' ? [0.7, 1] : quality === 'medium' ? [0.9, 1.25] : [1, 1.65];
+  const dpr: [number, number] = isMobile
+    ? [0.75, 1.15]
+    : quality === 'low'
+      ? [0.7, 1]
+      : quality === 'medium'
+        ? [0.9, 1.25]
+        : [1, 1.65];
 
   return (
     <div className="fixed inset-0 w-full h-full bg-[#040506]">
       <Canvas
-        shadows={quality !== 'low'}
+        shadows={!isMobile && quality !== 'low'}
         dpr={dpr}
-        camera={{ fov: 72, near: 0.1, far: 65, position: [0, 1.65, 5.2] }}
+        camera={{ fov: isMobile ? 76 : 72, near: 0.1, far: 60, position: [0, 1.65, 5.2] }}
         gl={{
-          antialias: quality !== 'low',
+          antialias: !isMobile && quality !== 'low',
           powerPreference: 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 0.88,

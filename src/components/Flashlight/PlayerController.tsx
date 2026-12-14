@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { playerRuntime, useGameStore } from '../../store/gameStore';
 import { collisionSystem } from '../../systems/CollisionSystem';
 import { interactionManager } from '../../systems/InteractionManager';
+import { InteractiveObjectDef } from '../../systems/InteractionSystem';
 import { ROOMS_METADATA } from '../../data/roomsData';
 import { audioSystem } from '../../systems/AudioSystem';
 import { horrorDirector } from '../../systems/HorrorDirector';
@@ -40,25 +41,14 @@ export const PlayerController: React.FC = () => {
     };
   }, [scene]);
 
-  const triggerInteraction = () => {
+  const lastInteractAt = useRef(0);
+
+  const executeObjectInteraction = (obj: InteractiveObjectDef) => {
+    const now = performance.now();
+    if (now - lastInteractAt.current < 240) return; // Prevent double interactions
+    lastInteractAt.current = now;
+
     const state = useGameStore.getState();
-    if (state.phase !== 'playing') return;
-
-    if (state.inspectedDocument) {
-      state.closeDocument();
-      pointerLockManager.requestLock();
-      return;
-    }
-    if (state.activePuzzleId || state.showJournal) return;
-
-    // Re-validate the exact center-crosshair raycast target synchronously on E press
-    const obj = interactionManager.updateTarget(camera, {
-      flashlightOn: state.flashlightOn,
-      inventory: state.inventory,
-      solvedPuzzles: state.solvedPuzzles,
-      openedDoors: state.openedDoors,
-    });
-    if (!obj) return;
 
     if (obj.kind === 'puzzle' && obj.puzzleId) {
       if (state.isPuzzleSolved(obj.puzzleId)) {
@@ -107,7 +97,6 @@ export const PlayerController: React.FC = () => {
     if (obj.kind === 'door' && obj.doorId) {
       if (obj.requiredKey && !state.hasItem(obj.requiredKey)) {
         audioSystem.playMetalImpact(obj.position);
-        // Paranoia: unexplained knocking from the OTHER side of the locked door!
         setTimeout(() => {
           audioSystem.playKnocking([obj.position[0], 1.5, obj.position[2] - 1.2]);
         }, 420);
@@ -131,11 +120,66 @@ export const PlayerController: React.FC = () => {
     }
   };
 
+  const triggerInteraction = () => {
+    const state = useGameStore.getState();
+    if (state.phase !== 'playing') return;
+
+    if (state.inspectedDocument) {
+      state.closeDocument();
+      pointerLockManager.requestLock();
+      return;
+    }
+    if (state.activePuzzleId || state.showJournal) return;
+
+    const obj = interactionManager.updateTarget(camera, {
+      flashlightOn: state.flashlightOn,
+      inventory: state.inventory,
+      solvedPuzzles: state.solvedPuzzles,
+      openedDoors: state.openedDoors,
+    });
+    if (!obj) return;
+    executeObjectInteraction(obj);
+  };
+
   useEffect(() => {
-    const handler = () => triggerInteraction();
-    window.addEventListener('the-haunted-interact', handler);
-    return () => window.removeEventListener('the-haunted-interact', handler);
-  }, []);
+    const onInteract = () => triggerInteraction();
+    const onTapInteract = (e: Event) => {
+      const detail = (e as CustomEvent<{ clientX: number; clientY: number }>).detail;
+      const state = useGameStore.getState();
+      if (
+        !detail ||
+        state.phase !== 'playing' ||
+        state.inspectedDocument ||
+        state.activePuzzleId ||
+        state.showJournal
+      ) {
+        return;
+      }
+      const tappedObj = interactionManager.raycastFromScreen(
+        detail.clientX,
+        detail.clientY,
+        window.innerWidth,
+        window.innerHeight,
+        camera,
+        {
+          flashlightOn: state.flashlightOn,
+          inventory: state.inventory,
+          solvedPuzzles: state.solvedPuzzles,
+          openedDoors: state.openedDoors,
+        }
+      );
+      if (tappedObj) {
+        executeObjectInteraction(tappedObj);
+      }
+    };
+
+    window.addEventListener('the-haunted-interact', onInteract);
+    window.addEventListener('the-haunted-tap-interact', onTapInteract);
+    return () => {
+      window.removeEventListener('the-haunted-interact', onInteract);
+      window.removeEventListener('the-haunted-tap-interact', onTapInteract);
+    };
+  }, [camera]);
 
   useEffect(() => {
     // Attach centralized PointerLockManager once for this WebGL canvas
