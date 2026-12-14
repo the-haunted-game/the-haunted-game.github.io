@@ -821,6 +821,72 @@ class AudioSystemImpl {
     ding.stop(now + 1.85);
   }
 
+  /**
+   * Realistic rolling outdoor thunderstorm audio:
+   * Combines an initial sharp atmospheric thunder crack (for closer strikes) with
+   * a deep, low-pass filtered rolling rumble that fades naturally over 3.6–5.2 seconds.
+   * @param distanceFactor 0 = close heavy storm, 1 = distant rolling thunder
+   */
+  public playThunder(distanceFactor = 0.35) {
+    if (!this.ctx || this.ctx.state !== 'running' || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const clampedDist = Math.max(0, Math.min(1, distanceFactor));
+    const dest = this.routeDestination('env');
+
+    // Layer 1: Initial crack / boom (stronger when storm is closer)
+    const crackSrc = this.ctx.createBufferSource();
+    crackSrc.buffer = this.noiseBuffer;
+    const crackFilter = this.ctx.createBiquadFilter();
+    crackFilter.type = 'bandpass';
+    crackFilter.frequency.setValueAtTime(380 - clampedDist * 220, now);
+    crackFilter.Q.setValueAtTime(0.85, now);
+    const crackGain = this.ctx.createGain();
+    const crackPeak = (0.58 - clampedDist * 0.28);
+    crackGain.gain.setValueAtTime(0.001, now);
+    crackGain.gain.linearRampToValueAtTime(crackPeak, now + 0.045);
+    crackGain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+    crackSrc.connect(crackFilter);
+    crackFilter.connect(crackGain);
+    crackGain.connect(dest);
+    crackSrc.start(now, 0, 0.9);
+
+    // Layer 2: Deep rolling thunder rumble (multi-swell lowpass noise)
+    const rumbleSrc = this.ctx.createBufferSource();
+    rumbleSrc.buffer = this.noiseBuffer;
+    rumbleSrc.loop = true;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(165 - clampedDist * 55, now);
+    lp.frequency.exponentialRampToValueAtTime(52, now + 4.4);
+    const rumbleGain = this.ctx.createGain();
+    const rumblePeak = 0.62 - clampedDist * 0.24;
+    rumbleGain.gain.setValueAtTime(0.001, now);
+    rumbleGain.gain.linearRampToValueAtTime(rumblePeak, now + 0.22);
+    rumbleGain.gain.linearRampToValueAtTime(rumblePeak * 0.48, now + 1.15);
+    rumbleGain.gain.linearRampToValueAtTime(rumblePeak * 0.72, now + 1.75);
+    rumbleGain.gain.exponentialRampToValueAtTime(0.001, now + 4.6);
+
+    rumbleSrc.connect(lp);
+    lp.connect(rumbleGain);
+    rumbleGain.connect(dest);
+    rumbleSrc.start(now);
+    rumbleSrc.stop(now + 4.7);
+
+    // Layer 3: Sub-bass pressure wave (felt through the building walls)
+    const sub = this.ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(58, now);
+    sub.frequency.exponentialRampToValueAtTime(28, now + 2.8);
+    const subGain = this.ctx.createGain();
+    subGain.gain.setValueAtTime(0.001, now);
+    subGain.gain.linearRampToValueAtTime(0.32 - clampedDist * 0.14, now + 0.12);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 3.0);
+    sub.connect(subGain);
+    subGain.connect(dest);
+    sub.start(now);
+    sub.stop(now + 3.1);
+  }
+
   public playMusicBox(position: [number, number, number]) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;

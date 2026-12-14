@@ -1,57 +1,22 @@
 import { playerRuntime, useGameStore } from '../store/gameStore';
-import { RoomId, RandomScareCategory } from '../types/horror';
+import { getRoomKey, RoomId, RandomScareCategory } from '../types/horror';
 import { horrorAudioManager, HorrorAudioEventId } from './HorrorAudioManager';
 
-export interface RandomScareEvent {
+export interface PrimaryRoomScareDef {
   id: string;
   roomId: RoomId;
   title: string;
   category: RandomScareCategory;
   audioEventId: HorrorAudioEventId;
-  weight: number;
-  subtitle?: string;
   durationMs?: number;
-  /** World-space origin of the spatial audio cue (if omitted, computed behind player) */
-  position?: [number, number, number];
-  /** Optional lightweight visual/environmental reaction synchronized with audio */
+  subtitle?: string;
+  /** World-space origin of the spatial audio cue */
+  position: [number, number, number];
+  /** True for Room 07 whose existing proximity-based corpse sit-up handles its own trigger */
+  proximityControlled?: boolean;
+  /** Synchronized lightweight environmental/visual effect */
   onVisualEffect?: (scale: number) => void;
 }
-
-export interface RoomIntensityProfile {
-  level: 'low' | 'medium' | 'high' | 'very_high' | 'extreme';
-  intervalScale: number;
-  maxScares: number;
-}
-
-/** Room-by-room horror intensity distribution */
-export const ROOM_SCARE_DISTRIBUTION: Record<RoomId, RoomIntensityProfile> = {
-  1: { level: 'low', intervalScale: 1.25, maxScares: 2 },
-  2: { level: 'medium', intervalScale: 1.0, maxScares: 3 },
-  3: { level: 'medium', intervalScale: 1.0, maxScares: 3 },
-  4: { level: 'high', intervalScale: 0.85, maxScares: 3 },
-  5: { level: 'medium', intervalScale: 1.0, maxScares: 3 },
-  6: { level: 'high', intervalScale: 0.85, maxScares: 3 },
-  7: { level: 'very_high', intervalScale: 0.78, maxScares: 3 },
-  8: { level: 'medium', intervalScale: 1.0, maxScares: 3 },
-  9: { level: 'high', intervalScale: 0.85, maxScares: 3 },
-  10: { level: 'extreme', intervalScale: 0.72, maxScares: 4 },
-};
-
-export interface RandomDirectorConfig {
-  minExplorationMs: number;
-  minIntervalMs: number;
-  maxIntervalMs: number;
-  minCooldownMs: number;
-  defaultMaxScaresPerRoom: number;
-}
-
-const DEFAULT_CONFIG: RandomDirectorConfig = {
-  minExplorationMs: 20_000, // 20s initial exploration grace period per room
-  minIntervalMs: 35_000, // 35-100s randomized interval
-  maxIntervalMs: 100_000,
-  minCooldownMs: 25_000, // 25s minimum cooldown between scares
-  defaultMaxScaresPerRoom: 3,
-};
 
 function triggerBriefRoomFlicker(roomId: RoomId, durationMs = 360) {
   const s = useGameStore.getState();
@@ -74,806 +39,418 @@ function pulseShake(strength: number, durationMs: number) {
 }
 
 /**
- * Room-specific randomized scare & suspense catalog (Rooms 01 - 10).
- * Every event maps explicitly to a verified HorrorAudioEventId in HorrorAudioManager.
+ * One Designated Primary Scare Per Room (Rooms 01 - 10).
+ * Each fires AT MOST ONCE per playthrough and is permanently persisted in localStorage.
+ * Room 07 preserves its existing one-time proximity corpse sit-up animation in MorgueSetpiece.tsx.
  */
-const ROOM_SCARE_CATALOG: Record<RoomId, RandomScareEvent[]> = {
-  // ROOM 01 — RECEPTION (Low)
-  1: [
-    {
-      id: 'r01_telephone_ring',
-      roomId: 1,
-      title: 'Telephone Rings',
-      category: 'audio',
-      audioEventId: 'ROOM_01_TELEPHONE_RING',
-      weight: 4,
-      durationMs: 3800,
-      position: [-3.1, 1.25, 0.55],
-      subtitle: 'The disconnected reception telephone just rang...',
+export const PRIMARY_ROOM_SCARES: Record<RoomId, PrimaryRoomScareDef> = {
+  1: {
+    id: 'primary_room_01_telephone',
+    roomId: 1,
+    title: 'Automatic Telephone Ringing',
+    category: 'audio',
+    audioEventId: 'ROOM_01_TELEPHONE_RING',
+    durationMs: 3800,
+    position: [-3.1, 1.25, 0.55],
+    subtitle: 'The disconnected reception telephone just started ringing...',
+  },
+  2: {
+    id: 'primary_room_02_curtain',
+    roomId: 2,
+    title: 'Hospital Curtain Shifts Unexpectedly',
+    category: 'environmental',
+    audioEventId: 'ROOM_02_CURTAIN_MOVE',
+    durationMs: 2200,
+    position: [-3.4, 2.0, -14.5],
+    subtitle: 'The patient curtain shifted as if someone brushed past it...',
+    onVisualEffect: () => {
+      useGameStore.getState().updateEnvState({ curtainGust: 1 });
+      window.setTimeout(() => useGameStore.getState().updateEnvState({ curtainGust: 0 }), 2400);
     },
-    {
-      id: 'r01_reception_bell',
-      roomId: 1,
-      title: 'Reception Bell Rings',
-      category: 'environmental',
-      audioEventId: 'ROOM_01_RECEPTION_BELL',
-      weight: 3,
-      position: [-2.4, 1.15, 0.6],
-      subtitle: 'A service bell chimed on the empty desk.',
+  },
+  3: {
+    id: 'primary_room_03_mirror',
+    roomId: 3,
+    title: 'Mirror Surface Distortion',
+    category: 'cinematic',
+    audioEventId: 'ROOM_03_MIRROR_WHISPER',
+    durationMs: 2400,
+    position: [5.1, 1.75, -29.0],
+    subtitle: 'The mirror rippled as if something pressed against the glass.',
+    onVisualEffect: () => {
+      useGameStore.getState().updateEnvState({ mirrorDistortion: true });
+      window.setTimeout(() => useGameStore.getState().updateEnvState({ mirrorDistortion: false }), 2400);
     },
-    {
-      id: 'r01_drawer_slam',
-      roomId: 1,
-      title: 'Drawer Slams Shut',
-      category: 'environmental',
-      audioEventId: 'ROOM_01_DRAWER_SLAM',
-      weight: 2,
-      position: [-3.5, 0.9, 0.5],
-      onVisualEffect: (scale) => pulseShake(0.25 * scale, 220),
+  },
+  4: {
+    id: 'primary_room_04_music_box',
+    roomId: 4,
+    title: 'Nursery Music Box Activates',
+    category: 'audio',
+    audioEventId: 'ROOM_04_MUSIC_BOX',
+    durationMs: 3200,
+    position: [2.8, 0.7, -43.0],
+    subtitle: 'An old music box began playing by itself...',
+    onVisualEffect: () => {
+      useGameStore.getState().updateEnvState({ rockingBoost: true });
+      window.setTimeout(() => useGameStore.getState().updateEnvState({ rockingBoost: false }), 3800);
     },
-    {
-      id: 'r01_monitor_activate',
-      roomId: 1,
-      title: 'Old Computer Screen Activates',
-      category: 'environmental',
-      audioEventId: 'ROOM_01_MONITOR_STATIC',
-      weight: 2,
-      position: [-2.1, 1.35, 0.45],
-      onVisualEffect: () => {
-        useGameStore.getState().updateEnvState({ monitorStatic: true });
-        window.setTimeout(() => useGameStore.getState().updateEnvState({ monitorStatic: false }), 2400);
-      },
+  },
+  5: {
+    id: 'primary_room_05_operating_light',
+    roomId: 5,
+    title: 'Operating Light & Surgical Equipment',
+    category: 'environmental',
+    audioEventId: 'ROOM_05_OPERATING_LIGHT',
+    durationMs: 2600,
+    position: [0, 2.85, -57.0],
+    subtitle: 'The overhead surgical lamp surged on by itself...',
+    onVisualEffect: () => {
+      useGameStore.getState().updateEnvState({ surgicalLampBoost: true });
+      window.setTimeout(() => useGameStore.getState().updateEnvState({ surgicalLampBoost: false }), 2800);
     },
-    {
-      id: 'r01_footsteps_behind',
-      roomId: 1,
-      title: 'Footsteps Approach From Behind',
-      category: 'audio',
-      audioEventId: 'ROOM_01_FOOTSTEPS_BEHIND',
-      weight: 2,
+  },
+  6: {
+    id: 'primary_room_06_electrical',
+    roomId: 6,
+    title: 'Basement Electrical Panel Surge',
+    category: 'environmental',
+    audioEventId: 'ROOM_06_PANEL_SPARKS',
+    durationMs: 2200,
+    position: [5.1, 1.45, -70.0],
+    subtitle: 'The basement junction panel violently sparked in the dark.',
+    onVisualEffect: (scale) => {
+      triggerBriefRoomFlicker(6, 420);
+      pulseShake(0.28 * scale, 240);
     },
-    {
-      id: 'r01_distant_knocking',
-      roomId: 1,
-      title: 'Distant Knocking (False Alarm)',
-      category: 'suspense',
-      audioEventId: 'ROOM_01_DISTANT_KNOCKING',
-      weight: 3,
-      position: [0, 1.6, -7.8],
+  },
+  7: {
+    id: 'primary_room_07_morgue_corpse',
+    roomId: 7,
+    title: 'Morgue Corpse Sits Upright (Proximity)',
+    category: 'cinematic',
+    audioEventId: 'ROOM_07_MORGUE_IMPACT',
+    position: [-2.6, 1.1, -85.0],
+    proximityControlled: true,
+    onVisualEffect: () => {
+      const st = useGameStore.getState();
+      if (!st.morgueCorpseTriggered && !st.morgueCorpseActive) {
+        st.triggerMorgueCorpseEvent();
+      }
     },
-  ],
-
-  // ROOM 02 — PATIENT WARD (Medium)
-  2: [
-    {
-      id: 'r02_bed_creak',
-      roomId: 2,
-      title: 'Empty Hospital Bed Creaks',
-      category: 'environmental',
-      audioEventId: 'ROOM_02_BED_CREAK',
-      weight: 3,
-      position: [3.6, 0.7, -11.5],
+  },
+  8: {
+    id: 'primary_room_08_chapel_candles',
+    roomId: 8,
+    title: 'Altar Candles Extinguish & Bell Tolls',
+    category: 'environmental',
+    audioEventId: 'ROOM_08_CHURCH_BELL',
+    durationMs: 3300,
+    position: [0, 1.8, -102.5],
+    subtitle: 'A cold draft snuffed out the chapel candles as a distant bell tolled.',
+    onVisualEffect: () => {
+      useGameStore.getState().updateEnvState({ candlesOut: true });
+      window.setTimeout(() => useGameStore.getState().updateEnvState({ candlesOut: false }), 5000);
     },
-    {
-      id: 'r02_monitor_rapid',
-      roomId: 2,
-      title: 'Medical Monitor Beeping Rapidly',
-      category: 'audio',
-      audioEventId: 'ROOM_02_MONITOR_BEEP',
-      weight: 3,
-      position: [-3.4, 1.2, -17.2],
+  },
+  9: {
+    id: 'primary_room_09_archive_typewriter',
+    roomId: 9,
+    title: 'Archive Typewriter Starts Typing',
+    category: 'audio',
+    audioEventId: 'ROOM_09_TYPEWRITER',
+    durationMs: 2200,
+    position: [3.4, 1.15, -110.5],
+    subtitle: 'Keys clattered rapidly on an empty typewriter between the shelves...',
+  },
+  10: {
+    id: 'primary_room_10_corridor_slam',
+    roomId: 10,
+    title: 'Final Corridor Door Slam & Flicker',
+    category: 'cinematic',
+    audioEventId: 'ROOM_10_DOOR_SLAM',
+    durationMs: 2000,
+    position: [0, 1.6, -120.4],
+    subtitle: 'Something slammed the heavy corridor door shut behind you.',
+    onVisualEffect: (scale) => {
+      triggerBriefRoomFlicker(10, 440);
+      pulseShake(0.36 * scale, 280);
     },
-    {
-      id: 'r02_curtain_move',
-      roomId: 2,
-      title: 'Hospital Curtain Shifts',
-      category: 'environmental',
-      audioEventId: 'ROOM_02_CURTAIN_MOVE',
-      weight: 3,
-      position: [-3.4, 2.0, -14.5],
-      onVisualEffect: () => {
-        useGameStore.getState().updateEnvState({ curtainGust: 1 });
-        window.setTimeout(() => useGameStore.getState().updateEnvState({ curtainGust: 0 }), 2200);
-      },
-    },
-    {
-      id: 'r02_wheelchair_roll',
-      roomId: 2,
-      title: 'Wheelchair Rolls Across Room',
-      category: 'cinematic',
-      audioEventId: 'ROOM_02_WHEELCHAIR_MOVEMENT',
-      weight: 1.5,
-      position: [1.5, 0.5, -14.8],
-      subtitle: 'Something rolled across the ward floor...',
-      onVisualEffect: () => {
-        useGameStore.getState().updateEnvState({ wheelchairRoll: 1 });
-        window.setTimeout(() => useGameStore.getState().updateEnvState({ wheelchairRoll: 0 }), 3000);
-      },
-    },
-    {
-      id: 'r02_call_bell',
-      roomId: 2,
-      title: 'Distant Patient Call Bell (Suspense)',
-      category: 'suspense',
-      audioEventId: 'ROOM_02_CALL_BELL',
-      weight: 3,
-      position: [3.6, 1.3, -17.5],
-    },
-    {
-      id: 'r02_metal_behind_bed',
-      roomId: 2,
-      title: 'Metallic Impact Behind Bed',
-      category: 'audio',
-      audioEventId: 'ROOM_02_METAL_IMPACT',
-      weight: 2,
-      position: [-4.4, 0.6, -17.5],
-      onVisualEffect: (scale) => pulseShake(0.28 * scale, 240),
-    },
-  ],
-
-  // ROOM 03 — MIRROR ROOM (Medium)
-  3: [
-    {
-      id: 'r03_glass_crack',
-      roomId: 3,
-      title: 'Sudden Glass Cracking',
-      category: 'audio',
-      audioEventId: 'ROOM_03_GLASS_CRACK',
-      weight: 3,
-      position: [-5.1, 1.75, -26.5],
-      onVisualEffect: (scale) => pulseShake(0.25 * scale, 200),
-    },
-    {
-      id: 'r03_mirror_distortion',
-      roomId: 3,
-      title: 'Mirror Reflection Distortion',
-      category: 'cinematic',
-      audioEventId: 'ROOM_03_MIRROR_WHISPER',
-      weight: 1.5,
-      position: [5.1, 1.75, -29.0],
-      subtitle: 'The mirror surface rippled as if something pressed against it.',
-      onVisualEffect: () => {
-        useGameStore.getState().updateEnvState({ mirrorDistortion: true });
-        window.setTimeout(() => useGameStore.getState().updateEnvState({ mirrorDistortion: false }), 2200);
-      },
-    },
-    {
-      id: 'r03_metallic_knocks',
-      roomId: 3,
-      title: 'Multiple Metallic Knocks',
-      category: 'audio',
-      audioEventId: 'ROOM_03_METALLIC_KNOCKS',
-      weight: 3,
-      position: [-5.1, 1.7, -31.8],
-    },
-    {
-      id: 'r03_reversed_whisper',
-      roomId: 3,
-      title: 'Reversed Whispering (Suspense)',
-      category: 'suspense',
-      audioEventId: 'ROOM_03_REVERSED_WHISPER',
-      weight: 3,
-    },
-    {
-      id: 'r03_light_flicker',
-      roomId: 3,
-      title: 'Brief Light Flicker',
-      category: 'environmental',
-      audioEventId: 'ROOM_03_LIGHT_FLICKER',
-      weight: 2.5,
-      position: [0, 3.6, -29.0],
-      onVisualEffect: () => triggerBriefRoomFlicker(3, 360),
-    },
-  ],
-
-  // ROOM 04 — NURSERY (High)
-  4: [
-    {
-      id: 'r04_music_box',
-      roomId: 4,
-      title: 'Music Box Activates',
-      category: 'audio',
-      audioEventId: 'ROOM_04_MUSIC_BOX',
-      weight: 3,
-      position: [2.8, 0.7, -43.0],
-    },
-    {
-      id: 'r04_rocking_chair',
-      roomId: 4,
-      title: 'Rocking Chair Starts Moving',
-      category: 'environmental',
-      audioEventId: 'ROOM_04_ROCKING_CHAIR',
-      weight: 3,
-      position: [-3.2, 0.5, -45.5],
-      onVisualEffect: () => {
-        useGameStore.getState().updateEnvState({ rockingBoost: true });
-        window.setTimeout(() => useGameStore.getState().updateEnvState({ rockingBoost: false }), 4200);
-      },
-    },
-    {
-      id: 'r04_toy_falls',
-      roomId: 4,
-      title: 'Toy Falls Onto Floor',
-      category: 'environmental',
-      audioEventId: 'ROOM_04_TOY_FALL',
-      weight: 2.5,
-      position: [-1.1, 0.3, -41.4],
-    },
-    {
-      id: 'r04_distant_nursery',
-      roomId: 4,
-      title: 'Distant Nursery Melody (Suspense)',
-      category: 'suspense',
-      audioEventId: 'ROOM_04_DISTANT_NURSERY',
-      weight: 2.5,
-      position: [3.6, 0.9, -46.2],
-    },
-    {
-      id: 'r04_wooden_impact',
-      roomId: 4,
-      title: 'Loud Wooden Impact',
-      category: 'cinematic',
-      audioEventId: 'ROOM_04_WOODEN_IMPACT',
-      weight: 1.5,
-      position: [-3.6, 1.1, -43.0],
-      onVisualEffect: (scale) => pulseShake(0.32 * scale, 260),
-    },
-  ],
-
-  // ROOM 05 — OPERATING ROOM (Medium)
-  5: [
-    {
-      id: 'r05_instrument_falls',
-      roomId: 5,
-      title: 'Surgical Instrument Falls',
-      category: 'audio',
-      audioEventId: 'ROOM_05_INSTRUMENT_FALL',
-      weight: 3,
-      position: [0.3, 0.95, -57.0],
-    },
-    {
-      id: 'r05_operating_light',
-      roomId: 5,
-      title: 'Operating Light Switches On',
-      category: 'environmental',
-      audioEventId: 'ROOM_05_OPERATING_LIGHT',
-      weight: 2.5,
-      position: [0, 2.85, -57.0],
-      onVisualEffect: () => {
-        useGameStore.getState().updateEnvState({ surgicalLampBoost: true });
-        window.setTimeout(() => useGameStore.getState().updateEnvState({ surgicalLampBoost: false }), 2800);
-      },
-    },
-    {
-      id: 'r05_heart_monitor',
-      roomId: 5,
-      title: 'Irregular Heart Monitor',
-      category: 'suspense',
-      audioEventId: 'ROOM_05_HEART_MONITOR',
-      weight: 3,
-      position: [0.42, 1.25, -57.0],
-    },
-    {
-      id: 'r05_tray_crash',
-      roomId: 5,
-      title: 'Metal Tray Crashes',
-      category: 'cinematic',
-      audioEventId: 'ROOM_05_SURGICAL_TRAY_CRASH',
-      weight: 1.5,
-      position: [-4.6, 0.9, -57.0],
-      onVisualEffect: (scale) => pulseShake(0.35 * scale, 280),
-    },
-    {
-      id: 'r05_electrical_static',
-      roomId: 5,
-      title: 'Electrical Static Burst',
-      category: 'audio',
-      audioEventId: 'ROOM_05_ELECTRICAL_STATIC',
-      weight: 2.5,
-      position: [4.8, 1.3, -60.0],
-      onVisualEffect: () => triggerBriefRoomFlicker(5, 280),
-    },
-  ],
-
-  // ROOM 06 — BASEMENT (High)
-  6: [
-    {
-      id: 'r06_heavy_footsteps_above',
-      roomId: 6,
-      title: 'Heavy Footsteps Above',
-      category: 'audio',
-      audioEventId: 'ROOM_06_HEAVY_FOOTSTEPS',
-      weight: 3,
-      position: [0, 3.8, -71.0],
-    },
-    {
-      id: 'r06_pipes_impact',
-      roomId: 6,
-      title: 'Pipes Loud Impact',
-      category: 'environmental',
-      audioEventId: 'ROOM_06_PIPES_IMPACT',
-      weight: 3,
-      position: [-5.1, 2.7, -71.0],
-      onVisualEffect: (scale) => pulseShake(0.3 * scale, 240),
-    },
-    {
-      id: 'r06_panel_sparks',
-      roomId: 6,
-      title: 'Electrical Panel Sparks',
-      category: 'environmental',
-      audioEventId: 'ROOM_06_PANEL_SPARKS',
-      weight: 2.5,
-      position: [5.1, 1.45, -70.0],
-      onVisualEffect: () => triggerBriefRoomFlicker(6, 420),
-    },
-    {
-      id: 'r06_metal_drag',
-      roomId: 6,
-      title: 'Metal Dragging Sound (Suspense)',
-      category: 'suspense',
-      audioEventId: 'ROOM_06_METAL_DRAG',
-      weight: 2.5,
-      position: [0, 0.5, -76.5],
-    },
-    {
-      id: 'r06_distant_door_slam',
-      roomId: 6,
-      title: 'Distant Door Slam',
-      category: 'cinematic',
-      audioEventId: 'ROOM_06_DISTANT_DOOR_SLAM',
-      weight: 1.5,
-      position: [0, 1.5, -77.8],
-      onVisualEffect: (scale) => pulseShake(0.36 * scale, 280),
-    },
-  ],
-
-  // ROOM 07 — MORGUE (Very High; corpse sit-up stays separate one-time controlled event)
-  7: [
-    {
-      id: 'r07_drawer_opens',
-      roomId: 7,
-      title: 'Metal Morgue Drawer Opens',
-      category: 'environmental',
-      audioEventId: 'ROOM_07_MORGUE_DRAWER',
-      weight: 3,
-      position: [4.8, 0.9, -85.1],
-      onVisualEffect: () => {
-        useGameStore.getState().updateEnvState({ morgueDrawerOpen: true });
-        window.setTimeout(() => useGameStore.getState().updateEnvState({ morgueDrawerOpen: false }), 4500);
-      },
-    },
-    {
-      id: 'r07_table_creak',
-      roomId: 7,
-      title: 'Examination Table Creaks',
-      category: 'audio',
-      audioEventId: 'ROOM_07_TABLE_CREAK',
-      weight: 3,
-      position: [0, 0.9, -85.0],
-    },
-    {
-      id: 'r07_sheet_shift',
-      roomId: 7,
-      title: 'Covered Body Sheet Rustles',
-      category: 'environmental',
-      audioEventId: 'ROOM_07_SHEET_RUSTLE',
-      weight: 2.5,
-      position: [-2.6, 1.0, -85.0],
-    },
-    {
-      id: 'r07_fridge_stops',
-      roomId: 7,
-      title: 'Refrigeration Machinery Stops (Suspense)',
-      category: 'suspense',
-      audioEventId: 'ROOM_07_FRIDGE_STOP',
-      weight: 3,
-      position: [4.9, 1.4, -84.0],
-      subtitle: 'The morgue refrigeration hum suddenly cut out...',
-    },
-    {
-      id: 'r07_corpse_one_time',
-      roomId: 7,
-      title: 'Morgue Corpse Sit-Up (One-Time)',
-      category: 'cinematic',
-      audioEventId: 'ROOM_07_MORGUE_IMPACT',
-      weight: 1,
-      position: [-2.6, 1.1, -85.0],
-      onVisualEffect: () => {
-        const st = useGameStore.getState();
-        if (!st.morgueCorpseTriggered && !st.morgueCorpseActive) {
-          st.triggerMorgueCorpseEvent();
-        }
-      },
-    },
-  ],
-
-  // ROOM 08 — CHAPEL (Medium)
-  8: [
-    {
-      id: 'r08_church_bell',
-      roomId: 8,
-      title: 'Church Bell Rings',
-      category: 'audio',
-      audioEventId: 'ROOM_08_CHURCH_BELL',
-      weight: 3,
-      position: [0, 3.2, -102.5],
-    },
-    {
-      id: 'r08_candles_out',
-      roomId: 8,
-      title: 'Candle Flames Extinguish',
-      category: 'environmental',
-      audioEventId: 'ROOM_08_CANDLES_OUT',
-      weight: 2.5,
-      position: [0, 1.3, -102.5],
-      subtitle: 'A cold draft snuffed out the altar candles.',
-      onVisualEffect: () => {
-        useGameStore.getState().updateEnvState({ candlesOut: true });
-        window.setTimeout(() => useGameStore.getState().updateEnvState({ candlesOut: false }), 5000);
-      },
-    },
-    {
-      id: 'r08_bench_creak',
-      roomId: 8,
-      title: 'Wooden Bench Creaks',
-      category: 'suspense',
-      audioEventId: 'ROOM_08_BENCH_CREAK',
-      weight: 3,
-      position: [-3.1, 0.5, -98.0],
-    },
-    {
-      id: 'r08_distorted_chant',
-      roomId: 8,
-      title: 'Distant Distorted Chanting',
-      category: 'audio',
-      audioEventId: 'ROOM_08_DISTORTED_CHANT',
-      weight: 2.5,
-      position: [0, 2.0, -103.5],
-    },
-    {
-      id: 'r08_metal_impact',
-      roomId: 8,
-      title: 'Sudden Metallic Impact',
-      category: 'cinematic',
-      audioEventId: 'ROOM_08_METAL_IMPACT',
-      weight: 1.5,
-      position: [3.1, 1.2, -98.0],
-      onVisualEffect: (scale) => pulseShake(0.28 * scale, 220),
-    },
-  ],
-
-  // ROOM 09 — ARCHIVE (High)
-  9: [
-    {
-      id: 'r09_cabinet_slam',
-      roomId: 9,
-      title: 'Filing Cabinet Slams',
-      category: 'environmental',
-      audioEventId: 'ROOM_09_CABINET_SLAM',
-      weight: 3,
-      position: [-3.4, 1.3, -110.5],
-      onVisualEffect: (scale) => pulseShake(0.32 * scale, 240),
-    },
-    {
-      id: 'r09_radio_activates',
-      roomId: 9,
-      title: 'Old Radio Activates',
-      category: 'audio',
-      audioEventId: 'ROOM_09_RADIO_STATIC',
-      weight: 3,
-      position: [-3.4, 1.2, -109.7],
-    },
-    {
-      id: 'r09_papers_fall',
-      roomId: 9,
-      title: 'Papers Fall From Shelves',
-      category: 'environmental',
-      audioEventId: 'ROOM_09_PAPERS_FALL',
-      weight: 2.5,
-      position: [3.4, 1.5, -115.5],
-    },
-    {
-      id: 'r09_typewriter',
-      roomId: 9,
-      title: 'Typewriter Starts Typing (Suspense)',
-      category: 'suspense',
-      audioEventId: 'ROOM_09_TYPEWRITER',
-      weight: 2.5,
-      position: [3.4, 1.15, -110.5],
-    },
-    {
-      id: 'r09_shelf_footsteps',
-      roomId: 9,
-      title: 'Footsteps Between Shelves',
-      category: 'cinematic',
-      audioEventId: 'ROOM_09_SHELF_FOOTSTEPS',
-      weight: 2,
-      position: [-3.2, 0.8, -115.5],
-    },
-  ],
-
-  // ROOM 10 — FINAL CORRIDOR (Extreme)
-  10: [
-    {
-      id: 'r10_rapid_footsteps',
-      roomId: 10,
-      title: 'Footsteps Rapidly Approach',
-      category: 'audio',
-      audioEventId: 'ROOM_10_DISTANT_FOOTSTEPS',
-      weight: 3,
-    },
-    {
-      id: 'r10_distant_doors_slam',
-      roomId: 10,
-      title: 'Distant Doors Slam',
-      category: 'environmental',
-      audioEventId: 'ROOM_10_DOOR_SLAM',
-      weight: 3,
-      position: [0, 1.6, -120.2],
-      onVisualEffect: (scale) => pulseShake(0.38 * scale, 280),
-    },
-    {
-      id: 'r10_lights_sequence',
-      roomId: 10,
-      title: 'Lights Flicker in Sequence',
-      category: 'environmental',
-      audioEventId: 'ROOM_10_LIGHT_SEQUENCE',
-      weight: 2.5,
-      position: [0, 3.6, -129.0],
-      onVisualEffect: () => triggerBriefRoomFlicker(10, 460),
-    },
-    {
-      id: 'r10_deep_rumbling',
-      roomId: 10,
-      title: 'Deep Atmospheric Rumbling',
-      category: 'audio',
-      audioEventId: 'ROOM_10_ATMOSPHERIC_RUMBLE',
-      weight: 2.5,
-      position: [0, 1.4, -134.0],
-    },
-    {
-      id: 'r10_complete_silence',
-      roomId: 10,
-      title: 'Sudden Complete Silence (Suspense)',
-      category: 'suspense',
-      audioEventId: 'ROOM_10_SILENCE_HEARTBEAT',
-      weight: 2.5,
-    },
-    {
-      id: 'r10_intense_cinematic',
-      roomId: 10,
-      title: 'Intense Cinematic Audio Event',
-      category: 'cinematic',
-      audioEventId: 'ROOM_10_FINAL_STINGER',
-      weight: 1.5,
-      onVisualEffect: (scale) => {
-        window.setTimeout(() => pulseShake(0.45 * scale, 360), 600);
-      },
-    },
-  ],
+  },
 };
 
+const PRIMARY_DELAY_MIN_MS = 10_000; // 10 seconds minimum active gameplay delay
+const PRIMARY_DELAY_MAX_MS = 15_000; // 15 seconds maximum active gameplay delay
+
+const THUNDER_MIN_ROOM_EXPLORE_MS = 12_000; // Never trigger thunder immediately upon entering a room
+const THUNDER_MIN_INTERVAL_MS = 45_000; // Infrequent atmospheric storm (45-90s between strikes)
+const THUNDER_MAX_INTERVAL_MS = 90_000;
+
+/**
+ * Controlled One-Time Primary Scare & Independent Thunderstorm Director:
+ * - Enforces MAX ONE designated primary scare per room per playthrough (persisted in localStorage).
+ * - Uses pause-safe active-gameplay elapsed time (10–15s) that pauses during modals/pause/transitions
+ *   and resumes seamlessly without restarting; cancels cleanly if player leaves room early.
+ * - Runs an independent, infrequent dynamic thunderstorm (lightning flash + delayed thunder audio)
+ *   that can occur in any of the 10 rooms without counting as or overlapping a primary scare.
+ */
 class RandomHorrorDirectorImpl {
-  private config: RandomDirectorConfig = { ...DEFAULT_CONFIG };
   private trackedRoom: RoomId = 1;
-  private roomEnteredAt = 0;
-  private lastScareAt = 0;
-  private nextEligibleAt = 0;
-  private roomScareCounts: Partial<Record<RoomId, number>> = {};
-  private recentIds: string[] = [];
-  private recentCategories: RandomScareCategory[] = [];
+  private lastTickAt = 0;
+
+  // Pause-safe active gameplay countdown for current room's one-time primary scare
+  private roomActiveElapsedMs = 0;
+  private primaryTargetDelayMs = 12_500;
+  private primaryFiredThisVisit = false;
+
+  // Independent atmospheric thunderstorm state
+  private thunderActiveElapsedMs = 0;
+  private thunderTargetDelayMs = 52_000;
+  private thunderInProgress = false;
+  private thunderTimeouts: number[] = [];
+
   private lastEventTitle: string | null = null;
   private lastError: string | null = null;
 
   public reset(): void {
-    const now = Date.now();
+    this.clearThunderTimers();
     this.trackedRoom = useGameStore.getState().currentLevel;
-    this.roomEnteredAt = now;
-    this.lastScareAt = 0;
-    this.roomScareCounts = {};
-    this.recentIds = [];
-    this.recentCategories = [];
+    this.lastTickAt = 0;
+    this.roomActiveElapsedMs = 0;
+    this.primaryTargetDelayMs = this.rollPrimaryDelay();
+    this.primaryFiredThisVisit = false;
+    this.thunderActiveElapsedMs = 0;
+    this.thunderTargetDelayMs = 28_000 + Math.random() * 32_000;
+    this.thunderInProgress = false;
     this.lastEventTitle = null;
     this.lastError = null;
     horrorAudioManager.stopCurrent();
     horrorAudioManager.attachUserGestureUnlock();
-    this.scheduleNextWindow(now, this.trackedRoom, true);
+    useGameStore.getState().updateEnvState({ lightningFlash: 0, telephoneRinging: false });
   }
 
-  public getRoomEvents(roomId: RoomId): RandomScareEvent[] {
-    return ROOM_SCARE_CATALOG[roomId] ?? [];
+  private rollPrimaryDelay(): number {
+    return PRIMARY_DELAY_MIN_MS + Math.random() * (PRIMARY_DELAY_MAX_MS - PRIMARY_DELAY_MIN_MS);
   }
 
-  public getDebugSnapshot(now = Date.now()) {
-    const roomCount = this.roomScareCounts[this.trackedRoom] ?? 0;
-    const roomMax = ROOM_SCARE_DISTRIBUTION[this.trackedRoom].maxScares;
+  private rollNextThunderInterval(): number {
+    return THUNDER_MIN_INTERVAL_MS + Math.random() * (THUNDER_MAX_INTERVAL_MS - THUNDER_MIN_INTERVAL_MS);
+  }
+
+  private clearThunderTimers(): void {
+    this.thunderTimeouts.forEach((id) => window.clearTimeout(id));
+    this.thunderTimeouts = [];
+    this.thunderInProgress = false;
+  }
+
+  public getRoomEvents(roomId: RoomId): PrimaryRoomScareDef[] {
+    return [PRIMARY_ROOM_SCARES[roomId]];
+  }
+
+  public getDebugSnapshot() {
+    const state = useGameStore.getState();
+    const roomId = state.currentLevel;
+    const completed = state.roomScaresCompleted[getRoomKey(roomId)];
+    const remPrimarySec = completed
+      ? 0
+      : Math.max(0, Math.ceil((this.primaryTargetDelayMs - this.roomActiveElapsedMs) / 1000));
+    const remThunderSec = Math.max(
+      0,
+      Math.ceil((this.thunderTargetDelayMs - this.thunderActiveElapsedMs) / 1000)
+    );
     return {
-      room: this.trackedRoom,
-      intensity: ROOM_SCARE_DISTRIBUTION[this.trackedRoom].level,
-      exploredSec: Math.max(0, Math.round((now - this.roomEnteredAt) / 1000)),
-      nextInSec: Math.max(0, Math.round((this.nextEligibleAt - now) / 1000)),
-      roomCount,
-      roomMax,
+      room: roomId,
+      completed,
+      exploredSec: Math.round(this.roomActiveElapsedMs / 1000),
+      nextInSec: remPrimarySec,
+      thunderInSec: remThunderSec,
       lastEvent: this.lastEventTitle ?? 'None',
       lastError: this.lastError,
     };
   }
 
-  private scheduleNextWindow(now: number, roomId: RoomId, isRoomEntry: boolean): void {
-    const state = useGameStore.getState();
-    const profile = ROOM_SCARE_DISTRIBUTION[roomId];
-    const freqMult =
-      state.settings.scareFrequency === 'low'
-        ? 1.45
-        : state.settings.scareFrequency === 'high'
-          ? 0.72
-          : 1.0;
-
-    if (isRoomEntry) {
-      const jitter = 6_000 + Math.random() * 24_000;
-      this.nextEligibleAt = now + this.config.minExplorationMs + jitter * profile.intervalScale * freqMult;
-      return;
-    }
-
-    const span = this.config.maxIntervalMs - this.config.minIntervalMs;
-    const rawDelay = this.config.minIntervalMs + Math.random() * span;
-    const scaled = Math.max(this.config.minCooldownMs, rawDelay * profile.intervalScale * freqMult);
-    this.nextEligibleAt = now + scaled;
-  }
-
+  /** Called from the existing single game loop tick (zero setInterval timers) */
   public tick(now: number): void {
     const state = useGameStore.getState();
 
-    if (
-      !state.settings.randomScaresEnabled ||
-      state.phase !== 'playing' ||
-      state.inspectedDocument ||
-      state.activePuzzleId ||
-      state.showJournal ||
-      state.showSettings ||
-      state.stageTransition ||
-      state.keyNotification ||
-      state.activeScare ||
-      state.morgueCorpseActive
-    ) {
+    // Pause both countdowns whenever gameplay is not actively running
+    const gameplayActive =
+      state.phase === 'playing' &&
+      !state.inspectedDocument &&
+      !state.activePuzzleId &&
+      !state.showJournal &&
+      !state.showSettings &&
+      !state.stageTransition &&
+      !state.keyNotification &&
+      !state.activeScare &&
+      !state.morgueCorpseActive;
+
+    if (!gameplayActive) {
+      // Freeze delta reference so resuming continues with remaining countdown intact
+      this.lastTickAt = 0;
       return;
     }
 
+    // Detect room change: cancel previous room's pending timer & start a fresh 10-15s timer if uncompleted
     if (state.currentLevel !== this.trackedRoom) {
       this.trackedRoom = state.currentLevel;
-      this.roomEnteredAt = now;
-      this.scheduleNextWindow(now, this.trackedRoom, true);
+      this.roomActiveElapsedMs = 0;
+      this.primaryTargetDelayMs = this.rollPrimaryDelay();
+      this.primaryFiredThisVisit = false;
+      this.lastTickAt = now;
       return;
     }
 
-    if (this.roomEnteredAt === 0) {
-      this.roomEnteredAt = now;
-      this.scheduleNextWindow(now, this.trackedRoom, true);
+    if (this.lastTickAt === 0) {
+      this.lastTickAt = now;
       return;
     }
 
-    if (now - this.roomEnteredAt < this.config.minExplorationMs) return;
-    if (this.lastScareAt > 0 && now - this.lastScareAt < this.config.minCooldownMs) return;
-    if (now < this.nextEligibleAt) return;
+    // Clamp delta to avoid spikes after tab switch
+    const deltaMs = Math.min(Math.max(0, now - this.lastTickAt), 500);
+    this.lastTickAt = now;
 
-    const profile = ROOM_SCARE_DISTRIBUTION[this.trackedRoom];
-    const countInRoom = this.roomScareCounts[this.trackedRoom] ?? 0;
-    if (countInRoom >= profile.maxScares) return;
+    this.roomActiveElapsedMs += deltaMs;
+    this.thunderActiveElapsedMs += deltaMs;
 
-    const chosen = this.pickWeightedEvent(this.trackedRoom);
-    if (!chosen) {
-      this.scheduleNextWindow(now, this.trackedRoom, false);
-      return;
+    // 1. Check ONE-TIME Primary Room Scare (10-15s active exploration delay)
+    if (state.settings.randomScaresEnabled) {
+      const roomId = this.trackedRoom;
+      const scareDef = PRIMARY_ROOM_SCARES[roomId];
+      const alreadyCompleted = state.roomScaresCompleted[getRoomKey(roomId)];
+
+      if (
+        !alreadyCompleted &&
+        !this.primaryFiredThisVisit &&
+        !scareDef.proximityControlled &&
+        !this.thunderInProgress &&
+        !horrorAudioManager.isBusy() &&
+        this.roomActiveElapsedMs >= this.primaryTargetDelayMs
+      ) {
+        const played = this.executePrimaryScare(scareDef);
+        if (played) {
+          this.primaryFiredThisVisit = true;
+        } else {
+          // AudioContext suspended or busy — retry briefly without losing the one-time scare
+          this.primaryTargetDelayMs = this.roomActiveElapsedMs + 2500;
+        }
+      }
     }
 
-    const played = this.executeEvent(chosen, now);
-    if (played) {
-      this.scheduleNextWindow(now, this.trackedRoom, false);
-    } else {
-      // Retry soon once AudioContext is resumed rather than consuming a room scare slot
-      this.nextEligibleAt = now + 5_000;
+    // 2. Check Independent Dynamic Thunderstorm (can occur in any of the 10 rooms)
+    if (
+      !this.thunderInProgress &&
+      !horrorAudioManager.isBusy() &&
+      this.roomActiveElapsedMs >= THUNDER_MIN_ROOM_EXPLORE_MS &&
+      this.thunderActiveElapsedMs >= this.thunderTargetDelayMs
+    ) {
+      // Ensure we don't fire thunder right as a pending primary scare is about to trigger
+      const roomCompleted = state.roomScaresCompleted[getRoomKey(this.trackedRoom)];
+      const nearPrimary =
+        !roomCompleted &&
+        !PRIMARY_ROOM_SCARES[this.trackedRoom].proximityControlled &&
+        Math.abs(this.primaryTargetDelayMs - this.roomActiveElapsedMs) < 5000;
+
+      if (!nearPrimary) {
+        this.triggerThunderstorm();
+        this.thunderActiveElapsedMs = 0;
+        this.thunderTargetDelayMs = this.rollNextThunderInterval();
+      }
     }
   }
 
-  /** Development-only manual trigger for testing individual room scares */
+  /** Trigger realistic lightning flash + naturally delayed rolling thunder audio (independent of primary scares) */
+  public triggerThunderstorm(): void {
+    if (this.thunderInProgress) return;
+    const state = useGameStore.getState();
+    if (state.phase !== 'playing') return;
+
+    this.clearThunderTimers();
+    this.thunderInProgress = true;
+
+    const reducedFlashing = state.settings.reducedFlashing;
+    // Distance variation: 0.15 (close storm) to 0.85 (distant storm)
+    const distanceFactor = 0.15 + Math.random() * 0.7;
+    const peakFlash = reducedFlashing ? 0.35 : 0.85 + (1 - distanceFactor) * 0.15;
+    // Natural speed-of-sound delay between lightning flash and thunder roll (450ms – 1350ms)
+    const thunderDelayMs = Math.round(450 + distanceFactor * 900);
+
+    // Step 1: Sharp initial external lightning illumination
+    state.updateEnvState({ lightningFlash: peakFlash });
+
+    const schedule = (fn: () => void, ms: number) => {
+      const id = window.setTimeout(fn, ms);
+      this.thunderTimeouts.push(id);
+    };
+
+    // Step 2: Brief realistic secondary double-flash then smooth decay (no rapid strobing)
+    schedule(() => useGameStore.getState().updateEnvState({ lightningFlash: peakFlash * 0.3 }), 110);
+    if (!reducedFlashing) {
+      schedule(() => useGameStore.getState().updateEnvState({ lightningFlash: peakFlash * 0.72 }), 190);
+    }
+    schedule(() => useGameStore.getState().updateEnvState({ lightningFlash: peakFlash * 0.25 }), 310);
+    schedule(() => useGameStore.getState().updateEnvState({ lightningFlash: 0.08 }), 460);
+    schedule(() => useGameStore.getState().updateEnvState({ lightningFlash: 0 }), 650);
+
+    // Step 3: Delayed thunder roll (checks that no primary scare started in the meantime)
+    schedule(() => {
+      const cur = useGameStore.getState();
+      if (cur.phase === 'playing' && !cur.morgueCorpseActive && !horrorAudioManager.isBusy()) {
+        horrorAudioManager.playEvent('THUNDER_CLAP', [0, distanceFactor * 10, playerRuntime.position.z]);
+        this.lastEventTitle = `Thunderstorm (dist ${Math.round(distanceFactor * 100)}%)`;
+      }
+    }, thunderDelayMs);
+
+    schedule(() => {
+      this.thunderInProgress = false;
+    }, thunderDelayMs + 4800);
+  }
+
+  /** Development-only manual trigger for testing a room's primary scare */
   public triggerEventById(eventId: string): boolean {
     for (const roomId of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as RoomId[]) {
-      const found = ROOM_SCARE_CATALOG[roomId].find((ev) => ev.id === eventId);
-      if (found) {
-        return this.executeEvent(found, Date.now());
+      const def = PRIMARY_ROOM_SCARES[roomId];
+      if (def.id === eventId) {
+        return this.executePrimaryScare(def);
       }
     }
     return false;
   }
 
-  private pickWeightedEvent(roomId: RoomId): RandomScareEvent | null {
+  private executePrimaryScare(def: PrimaryRoomScareDef): boolean {
     const state = useGameStore.getState();
-    const pool = ROOM_SCARE_CATALOG[roomId] ?? [];
-    if (pool.length === 0) return null;
 
-    const lastId = this.recentIds[this.recentIds.length - 1];
-    const lastTwoSameCat =
-      this.recentCategories.length >= 2 &&
-      this.recentCategories[this.recentCategories.length - 1] ===
-        this.recentCategories[this.recentCategories.length - 2]
-        ? this.recentCategories[this.recentCategories.length - 1]
-        : null;
-
-    const weighted = pool
-      .filter((ev) => {
-        if (ev.id === 'r07_corpse_one_time' && state.morgueCorpseTriggered) return false;
-        if (ev.id === lastId && pool.length > 1) return false;
-        if (ev.category === 'audio' && state.settings.audioScareIntensity <= 0.05) return false;
-        if (ev.category === 'environmental' && state.settings.envScareIntensity <= 0.05) return false;
-        if (ev.category === 'cinematic' && state.settings.cinematicScareIntensity <= 0.05) return false;
-        return true;
-      })
-      .map((ev) => {
-        let w = ev.weight;
-        if (this.recentIds.includes(ev.id)) w *= 0.25;
-        if (lastTwoSameCat && ev.category === lastTwoSameCat) w *= 0.15;
-        if (ev.category === 'audio') w *= state.settings.audioScareIntensity;
-        if (ev.category === 'environmental') w *= state.settings.envScareIntensity;
-        if (ev.category === 'cinematic') w *= state.settings.cinematicScareIntensity;
-        return { ev, w: Math.max(0.05, w) };
-      });
-
-    if (weighted.length === 0) return null;
-    const total = weighted.reduce((sum, item) => sum + item.w, 0);
-    let roll = Math.random() * total;
-    for (const item of weighted) {
-      roll -= item.w;
-      if (roll <= 0) return item.ev;
+    // Room 07 corpse uses its existing controlled animation + audio in MorgueSetpiece.tsx
+    if (def.proximityControlled) {
+      def.onVisualEffect?.(1);
+      return true;
     }
-    return weighted[weighted.length - 1].ev;
-  }
 
-  private executeEvent(ev: RandomScareEvent, now: number): boolean {
-    const state = useGameStore.getState();
-    const px = playerRuntime.position.x;
-    const pz = playerRuntime.position.z;
-    const lx = playerRuntime.lookDirection.x;
-    const lz = playerRuntime.lookDirection.z;
-
-    const pos: [number, number, number] = ev.position ?? [
-      px - lx * (3.2 + Math.random() * 2.0) + (Math.random() - 0.5) * 1.4,
-      1.5,
-      pz - lz * (3.2 + Math.random() * 2.0) + (Math.random() - 0.5) * 1.4,
-    ];
-
-    // Play verified spatial audio through centralized HorrorAudioManager
-    const audioRes = horrorAudioManager.playEvent(ev.audioEventId, pos, ev.durationMs);
+    // Play synchronized spatial audio first and verify it started cleanly
+    const audioRes = horrorAudioManager.playEvent(def.audioEventId, def.position, def.durationMs);
     if (!audioRes.ok) {
-      // Never mark an event as successfully played when its audio failed
-      this.lastError = audioRes.error ?? `Audio failed for ${ev.audioEventId}`;
+      this.lastError = audioRes.error ?? `Audio failed for ${def.audioEventId}`;
       return false;
     }
 
     const intensityScale =
-      ev.category === 'audio'
+      def.category === 'audio'
         ? state.settings.audioScareIntensity
-        : ev.category === 'environmental'
+        : def.category === 'environmental'
           ? state.settings.envScareIntensity
-          : ev.category === 'cinematic'
-            ? state.settings.cinematicScareIntensity
-            : 0.7;
+          : state.settings.cinematicScareIntensity;
 
-    ev.onVisualEffect?.(intensityScale);
+    // Synchronize visual/environmental effect with the started audio
+    def.onVisualEffect?.(intensityScale);
 
-    if (ev.subtitle) {
-      state.showSubtitle(ev.subtitle, undefined, 3200);
+    if (def.subtitle) {
+      state.showSubtitle(def.subtitle, undefined, 3400);
     }
 
-    this.lastScareAt = now;
-    this.lastEventTitle = `${ev.title} (${ev.audioEventId})`;
+    // Permanently mark this room's one-time primary scare completed & persist to localStorage
+    state.markRoomScareCompleted(def.roomId);
+    this.lastEventTitle = `${def.title} (COMPLETED)`;
     this.lastError = null;
-    if (ev.category !== 'suspense') {
-      this.roomScareCounts[ev.roomId] = (this.roomScareCounts[ev.roomId] ?? 0) + 1;
-    }
-    this.recentIds.push(ev.id);
-    if (this.recentIds.length > 6) this.recentIds.shift();
-    this.recentCategories.push(ev.category);
-    if (this.recentCategories.length > 4) this.recentCategories.shift();
     return true;
   }
 }

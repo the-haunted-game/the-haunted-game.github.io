@@ -34,6 +34,7 @@ interface EnvironmentalState {
   mirrorDistortion: boolean;
   surgicalLampBoost: boolean;
   telephoneRinging: boolean;
+  lightningFlash: number;
 }
 
 interface GameState {
@@ -78,6 +79,7 @@ interface GameState {
 
   activeScare: ActiveScare | null;
   triggeredScares: string[];
+  roomScaresCompleted: Record<RoomKey, boolean>;
   scareCooldownUntil: number;
 
   envState: EnvironmentalState;
@@ -143,6 +145,8 @@ interface GameState {
   showSubtitle: (text: string, speaker?: string, durationMs?: number) => void;
 
   startScare: (scare: ActiveScare) => void;
+  markRoomScareCompleted: (roomId: RoomId) => void;
+  isRoomScareCompleted: (roomId: RoomId) => boolean;
   endScare: () => void;
   setScareCooldown: (untilMs: number) => void;
 
@@ -191,6 +195,14 @@ function createInitialDiscoveredHints(): Record<RoomKey, InspectableDocument | n
   const map = {} as Record<RoomKey, InspectableDocument | null>;
   ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as RoomId[]).forEach((id) => {
     map[getRoomKey(id)] = null;
+  });
+  return map;
+}
+
+function createInitialRoomScaresCompleted(): Record<RoomKey, boolean> {
+  const map = {} as Record<RoomKey, boolean>;
+  ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as RoomId[]).forEach((id) => {
+    map[getRoomKey(id)] = false;
   });
   return map;
 }
@@ -260,6 +272,7 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   activeScare: null,
   triggeredScares: [],
+  roomScaresCompleted: createInitialRoomScaresCompleted(),
   scareCooldownUntil: 0,
 
   envState: {
@@ -273,6 +286,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     mirrorDistortion: false,
     surgicalLampBoost: false,
     telephoneRinging: false,
+    lightningFlash: 0,
   },
   morgueCorpseTriggered: false,
   morgueCorpseActive: false,
@@ -565,6 +579,24 @@ export const useGameStore = create<GameState>((set, get) => ({
       },
     })),
 
+  markRoomScareCompleted: (roomId) => {
+    const rk = getRoomKey(roomId);
+    if (get().roomScaresCompleted[rk]) return;
+    set((s) => ({
+      roomScaresCompleted: {
+        ...s.roomScaresCompleted,
+        [rk]: true,
+      },
+      stats: {
+        ...s.stats,
+        scaresExperienced: s.stats.scaresExperienced + 1,
+      },
+    }));
+    get().saveProgress();
+  },
+
+  isRoomScareCompleted: (roomId) => Boolean(get().roomScaresCompleted[getRoomKey(roomId)]),
+
   endScare: () => set({ activeScare: null }),
   setScareCooldown: (scareCooldownUntil) => set({ scareCooldownUntil }),
 
@@ -573,8 +605,15 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   triggerMorgueCorpseEvent: () => {
     const s = get();
-    if (s.morgueCorpseTriggered || s.morgueCorpseActive) return;
-    set({ morgueCorpseTriggered: true, morgueCorpseActive: true });
+    if (s.morgueCorpseTriggered || s.morgueCorpseActive || s.roomScaresCompleted.room_07) return;
+    set((cur) => ({
+      morgueCorpseTriggered: true,
+      morgueCorpseActive: true,
+      roomScaresCompleted: {
+        ...cur.roomScaresCompleted,
+        room_07: true,
+      },
+    }));
     get().saveProgress();
   },
 
@@ -607,6 +646,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         discoveredSecrets: s.discoveredSecrets,
         achievements: s.achievements,
         morgueCorpseTriggered: s.morgueCorpseTriggered,
+        roomScaresCompleted: s.roomScaresCompleted,
         playerPosition: [
           playerRuntime.position.x,
           playerRuntime.position.y,
@@ -657,6 +697,18 @@ export const useGameStore = create<GameState>((set, get) => ({
           if (data.discoveredHints[rk]) freshHints[rk] = data.discoveredHints[rk];
         });
       }
+      const freshScaresCompleted = createInitialRoomScaresCompleted();
+      if (data.roomScaresCompleted && typeof data.roomScaresCompleted === 'object') {
+        ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as RoomId[]).forEach((id) => {
+          const rk = getRoomKey(id);
+          if (typeof data.roomScaresCompleted[rk] === 'boolean') {
+            freshScaresCompleted[rk] = data.roomScaresCompleted[rk];
+          }
+        });
+      }
+      if (data.morgueCorpseTriggered) {
+        freshScaresCompleted.room_07 = true;
+      }
       set({
         currentLevel: lvl,
         completedStages: Array.isArray(data.completedStages) ? data.completedStages : [],
@@ -669,8 +721,9 @@ export const useGameStore = create<GameState>((set, get) => ({
         discoveredHints: freshHints,
         discoveredSecrets: Array.isArray(data.discoveredSecrets) ? data.discoveredSecrets : [],
         achievements: Array.isArray(data.achievements) ? data.achievements : [],
-        morgueCorpseTriggered: Boolean(data.morgueCorpseTriggered),
+        morgueCorpseTriggered: Boolean(data.morgueCorpseTriggered || freshScaresCompleted.room_07),
         morgueCorpseActive: false,
+        roomScaresCompleted: freshScaresCompleted,
         levelBanner: { name: meta.name, subtitle: meta.subtitle },
       });
       get().syncObjectives();
@@ -716,6 +769,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       interactionPrompt: null,
       activeScare: null,
       triggeredScares: [],
+      roomScaresCompleted: createInitialRoomScaresCompleted(),
       scareCooldownUntil: 0,
       envState: {
         wheelchairRoll: 0,
@@ -728,6 +782,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         mirrorDistortion: false,
         surgicalLampBoost: false,
         telephoneRinging: false,
+        lightningFlash: 0,
       },
       morgueCorpseTriggered: false,
       morgueCorpseActive: false,

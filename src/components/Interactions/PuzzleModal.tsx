@@ -5,7 +5,6 @@ import { useGameStore } from '../../store/gameStore';
 import { ROOM_PUZZLES } from '../../data/roomsData';
 import { getRoomKey } from '../../types/horror';
 import { audioSystem } from '../../systems/AudioSystem';
-import { jumpScareManager } from '../../systems/JumpScareManager';
 import { pointerLockManager } from '../../systems/PointerLockManager';
 
 /**
@@ -75,9 +74,6 @@ export const PuzzleModal: React.FC = () => {
         undefined,
         3600
       );
-      if (Math.random() < 0.35) {
-        setTimeout(() => jumpScareManager.triggerNextRoomScare(puzzle.roomId, false), 900);
-      }
     } else {
       audioSystem.playMetalImpact();
       updateRoomPuzzleProgress(roomKey, {

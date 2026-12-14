@@ -1,7 +1,7 @@
 import React, { Suspense, useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { useGameStore } from '../store/gameStore';
+import { playerRuntime, useGameStore } from '../store/gameStore';
 import { PlayerController } from '../components/Flashlight/PlayerController';
 import { DustParticles } from '../components/Interactions/InteractiveProps';
 import { TenRoomsWorld } from './TenRoomsWorld';
@@ -9,10 +9,11 @@ import { textureGenerator } from '../systems/TextureGenerator';
 import { lightingController } from '../systems/LightingController';
 import { mobileInputController } from '../systems/MobileInputController';
 
-/** Darker Cinematic Atmospheric Fog & Dim Room-Specific Ambient Lighting */
+/** Darker Cinematic Atmospheric Fog, Dim Room Lighting & External Thunderstorm Lightning Flash */
 const CinematicAtmosphere: React.FC = () => {
   const { scene } = useThree();
   const currentLevel = useGameStore((s) => s.currentLevel);
+  const lightningFlash = useGameStore((s) => s.envState.lightningFlash);
 
   const profile = useMemo(() => lightingController.getProfile(currentLevel), [currentLevel]);
 
@@ -23,10 +24,25 @@ const CinematicAtmosphere: React.FC = () => {
 
   return (
     <>
-      <ambientLight intensity={profile.ambientIntensity} color={profile.ambientColor} />
-      <hemisphereLight
-        args={[profile.hemiSkyColor, profile.hemiGroundColor, profile.hemiIntensity]}
+      <ambientLight
+        intensity={profile.ambientIntensity + lightningFlash * 0.95}
+        color={lightningFlash > 0.05 ? '#bcd4eb' : profile.ambientColor}
       />
+      <hemisphereLight
+        args={[
+          lightningFlash > 0.05 ? '#cde2f7' : profile.hemiSkyColor,
+          profile.hemiGroundColor,
+          profile.hemiIntensity + lightningFlash * 1.1,
+        ]}
+      />
+      {/* External storm directional light illuminating walls, doors & furniture from high outside windows */}
+      {lightningFlash > 0.02 && (
+        <directionalLight
+          position={[8, 14, playerRuntime.position.z - 6]}
+          intensity={lightningFlash * 2.8}
+          color="#cfe3fa"
+        />
+      )}
     </>
   );
 };

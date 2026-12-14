@@ -64,7 +64,9 @@ export type HorrorAudioEventId =
   | 'ROOM_10_LIGHT_SEQUENCE'
   | 'ROOM_10_ATMOSPHERIC_RUMBLE'
   | 'ROOM_10_SILENCE_HEARTBEAT'
-  | 'ROOM_10_FINAL_STINGER';
+  | 'ROOM_10_FINAL_STINGER'
+  // Independent Atmospheric Thunderstorm
+  | 'THUNDER_CLAP';
 
 export interface AudioPlayResult {
   ok: boolean;
@@ -149,6 +151,10 @@ class HorrorAudioManagerImpl {
     }
     this.currentEvent = null;
     this.playbackStatus = 'idle';
+  }
+
+  public isBusy(): boolean {
+    return this.playbackStatus === 'playing' && this.currentEvent !== null;
   }
 
   public getDiagnostics(): AudioEventDiagnostics {
@@ -483,6 +489,14 @@ class HorrorAudioManagerImpl {
           window.setTimeout(() => audioSystem.playAudioScareImpact('final_impact', position), 600);
           eventDurationMs = 2400;
           break;
+
+        // ==================== INDEPENDENT THUNDERSTORM ====================
+        case 'THUNDER_CLAP': {
+          const distFactor = Math.max(0, Math.min(1, position[1] / 10));
+          audioSystem.playThunder(distFactor);
+          eventDurationMs = 4700;
+          break;
+        }
       }
 
       this.clearEventTimer = window.setTimeout(() => {

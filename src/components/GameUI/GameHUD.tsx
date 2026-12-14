@@ -516,7 +516,7 @@ export const GameHUD: React.FC = () => {
                       <div className="text-[#ff6666] truncate">ERR: {aud.lastError || snap.lastError}</div>
                     )}
                     <div className="text-[#888]">
-                      DIR: {snap.intensity} | CNT:{snap.roomCount}/{snap.roomMax} | NEXT:{snap.nextInSec}s
+                      SCARE: {snap.completed ? 'DONE' : `IN ${snap.nextInSec}s`} | THUNDER: {snap.thunderInSec}s
                     </div>
                   </div>
                 );
@@ -532,6 +532,18 @@ export const GameHUD: React.FC = () => {
                 className="w-full py-1.5 px-2 bg-[#650000] hover:bg-[#8a0808] border border-[#cc3333] text-white font-bold uppercase cursor-pointer"
               >
                 TEST TELEPHONE RING
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  audioSystem.unlock();
+                  audioSystem.ensureRunning().then(() => {
+                    randomHorrorDirector.triggerThunderstorm();
+                  });
+                }}
+                className="w-full py-1.5 px-2 bg-[#162638] hover:bg-[#1f3752] border border-[#4a7ba8] text-[#cfe3fa] font-bold uppercase cursor-pointer"
+              >
+                TEST THUNDER &amp; LIGHTNING
               </button>
               {randomHorrorDirector.getRoomEvents(currentLevel).map((ev) => (
                 <button
