@@ -8,12 +8,18 @@ import * as THREE from 'three';
  */
 class TextureGeneratorImpl {
   private cache = new Map<string, THREE.CanvasTexture>();
+  private isMobile =
+    typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
   private createCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+    const scale = this.isMobile ? 0.5 : 1;
     const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
+    canvas.width = Math.max(128, Math.round(w * scale));
+    canvas.height = Math.max(128, Math.round(h * scale));
     const ctx = canvas.getContext('2d')!;
+    if (scale !== 1) {
+      ctx.scale(scale, scale);
+    }
     return [canvas, ctx];
   }
 

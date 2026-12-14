@@ -1,16 +1,19 @@
-import React, { useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpen, Flashlight, FlashlightOff, Footprints, Hand, KeyRound } from 'lucide-react';
 import { playerRuntime, useGameStore } from '../../store/gameStore';
 import { audioSystem } from '../../systems/AudioSystem';
 
+const MAX_RADIUS = 42;
+const DEADZONE = 0.1;
+
 /**
- * Dedicated Pointer-Event Mobile Gameplay Interface:
- * - Left side: Isolated virtual analog joystick (tracked by joyPointerId; never rotates camera)
- * - Viewport surface: Tracks lookPointerId — distinguishes short tap (<10px, <300ms) for direct
- *   Touch-to-Interact raycasting vs swipe (>=10px) for smooth camera rotation!
- * - Contextual mobile-only action button (COLLECT KEY, LISTEN, READ, INSPECT, OPEN, UNLOCK)
- *   shown ONLY when targeting an object, with ZERO desktop E-key labels.
+ * Zero-Re-Render Multitouch Pointer-Event Mobile Controls:
+ * - Left virtual joystick mutates knob DOM transform via ref (0 React re-renders per frame!)
+ * - Strict pointerId isolation between movement joystick and right/viewport camera look
+ * - Handles pointerup, pointercancel, lostpointercapture, window blur, and unmount so
+ *   movement NEVER gets stuck.
+ * - Distinguishes short tap (<10px, <300ms) for direct Touch-to-Interact raycasting
+ *   vs drag (>=8px) for smooth camera rotation.
  */
 export const MobileControls: React.FC = () => {
   const flashlightOn = useGameStore((s) => s.flashlightOn);
@@ -18,9 +21,10 @@ export const MobileControls: React.FC = () => {
   const setShowJournal = useGameStore((s) => s.setShowJournal);
   const interactionPrompt = useGameStore((s) => s.interactionPrompt);
 
-  const [joyKnob, setJoyKnob] = useState({ x: 0, y: 0 });
   const [running, setRunning] = useState(false);
 
+  const knobRef = useRef<HTMLDivElement>(null);
+  const joyRingRef = useRef<HTMLDivElement>(null);
   const joyPointerId = useRef<number | null>(null);
   const joyCenter = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
@@ -29,29 +33,70 @@ export const MobileControls: React.FC = () => {
   const lookLast = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const lookMoved = useRef(0);
 
-  const MAX_RADIUS = 42;
+  const resetJoystick = useCallback(() => {
+    joyPointerId.current = null;
+    playerRuntime.mobileInput.moveX = 0;
+    playerRuntime.mobileInput.moveY = 0;
+    if (knobRef.current) {
+      knobRef.current.style.transform = 'translate3d(0px, 0px, 0px)';
+    }
+  }, []);
 
-  const updateJoystick = (clientX: number, clientY: number) => {
+  const resetAllInputs = useCallback(() => {
+    resetJoystick();
+    lookPointerId.current = null;
+    playerRuntime.mobileInput.lookDeltaX = 0;
+    playerRuntime.mobileInput.lookDeltaY = 0;
+  }, [resetJoystick]);
+
+  // Always clear mobile movement when component unmounts (e.g. modal opens) or window blurs
+  useEffect(() => {
+    window.addEventListener('blur', resetAllInputs);
+    document.addEventListener('visibilitychange', resetAllInputs);
+    return () => {
+      window.removeEventListener('blur', resetAllInputs);
+      document.removeEventListener('visibilitychange', resetAllInputs);
+      resetAllInputs();
+    };
+  }, [resetAllInputs]);
+
+  const updateJoystick = useCallback((clientX: number, clientY: number) => {
     const rawX = clientX - joyCenter.current.x;
     const rawY = clientY - joyCenter.current.y;
     const dist = Math.hypot(rawX, rawY);
     const clampedDist = Math.min(dist, MAX_RADIUS);
     const angle = Math.atan2(rawY, rawX);
-    const x = Math.cos(angle) * clampedDist;
-    const y = Math.sin(angle) * clampedDist;
+    const x = dist > 0.001 ? Math.cos(angle) * clampedDist : 0;
+    const y = dist > 0.001 ? Math.sin(angle) * clampedDist : 0;
 
-    setJoyKnob({ x, y });
-    const normX = Math.abs(x / MAX_RADIUS) < 0.12 ? 0 : x / MAX_RADIUS;
-    const normY = Math.abs(y / MAX_RADIUS) < 0.12 ? 0 : -y / MAX_RADIUS;
-    playerRuntime.mobileInput.moveX = normX;
-    playerRuntime.mobileInput.moveY = normY;
-  };
+    if (knobRef.current) {
+      knobRef.current.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0px)`;
+    }
+
+    const rx = x / MAX_RADIUS;
+    const ry = -y / MAX_RADIUS;
+    const mag = Math.hypot(rx, ry);
+    if (mag < DEADZONE) {
+      playerRuntime.mobileInput.moveX = 0;
+      playerRuntime.mobileInput.moveY = 0;
+    } else {
+      playerRuntime.mobileInput.moveX = rx;
+      playerRuntime.mobileInput.moveY = ry;
+    }
+  }, []);
 
   const handleJoyDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.stopPropagation();
-    if (joyPointerId.current !== null) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const rect = e.currentTarget.getBoundingClientRect();
+    if (joyPointerId.current !== null || e.pointerId === lookPointerId.current) return;
+
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Some mobile browsers throw if pointer capture is unavailable
+    }
+
+    const ringEl = joyRingRef.current ?? e.currentTarget;
+    const rect = ringEl.getBoundingClientRect();
     joyPointerId.current = e.pointerId;
     joyCenter.current = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
     updateJoystick(e.clientX, e.clientY);
@@ -66,16 +111,24 @@ export const MobileControls: React.FC = () => {
   const handleJoyUp = (e: React.PointerEvent<HTMLDivElement>) => {
     e.stopPropagation();
     if (e.pointerId !== joyPointerId.current) return;
-    joyPointerId.current = null;
-    setJoyKnob({ x: 0, y: 0 });
-    playerRuntime.mobileInput.moveX = 0;
-    playerRuntime.mobileInput.moveY = 0;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore release errors
+    }
+    resetJoystick();
   };
 
-  // Full-viewport look & direct tap-to-interact surface (isolated from joystick & HUD buttons)
+  // Full-viewport look & direct tap-to-interact surface (strictly isolated from joystick & buttons)
   const handleViewportDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerId === joyPointerId.current || lookPointerId.current !== null) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore capture errors
+    }
     lookPointerId.current = e.pointerId;
     lookStart.current = { x: e.clientX, y: e.clientY, time: performance.now() };
     lookLast.current = { x: e.clientX, y: e.clientY };
@@ -89,19 +142,28 @@ export const MobileControls: React.FC = () => {
     lookMoved.current += Math.hypot(dx, dy);
     lookLast.current = { x: e.clientX, y: e.clientY };
 
-    // Only rotate camera once movement exceeds tap deadzone so tapping an object never jitters camera!
+    // Only rotate camera once drag exceeds tap threshold so tapping an object never jitters view
     if (lookMoved.current >= 8) {
-      playerRuntime.mobileInput.lookDeltaX += dx * 1.1;
-      playerRuntime.mobileInput.lookDeltaY += dy * 1.1;
+      playerRuntime.mobileInput.lookDeltaX += dx * 1.15;
+      playerRuntime.mobileInput.lookDeltaY += dy * 1.15;
     }
   };
 
-  const handleViewportUp = (e: React.PointerEvent<HTMLDivElement>) => {
+  const handleViewportUp = (e: React.PointerEvent<HTMLDivElement>, cancelled = false) => {
     if (e.pointerId !== lookPointerId.current) return;
     lookPointerId.current = null;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore release errors
+    }
+
+    if (cancelled) return;
     const elapsed = performance.now() - lookStart.current.time;
 
-    // Short tap (<10px drag & <300ms) -> direct Touch-to-Interact raycast at tap coordinates!
+    // Short tap (<10px drag & <300ms) -> direct Touch-to-Interact raycast at tap coordinates
     if (lookMoved.current < 10 && elapsed < 300) {
       window.dispatchEvent(
         new CustomEvent('the-haunted-tap-interact', {
@@ -133,58 +195,58 @@ export const MobileControls: React.FC = () => {
         className="pointer-events-auto absolute inset-x-0 top-16 bottom-0 touch-none"
         onPointerDown={handleViewportDown}
         onPointerMove={handleViewportMove}
-        onPointerUp={handleViewportUp}
-        onPointerCancel={handleViewportUp}
+        onPointerUp={(e) => handleViewportUp(e, false)}
+        onPointerCancel={(e) => handleViewportUp(e, true)}
+        onLostPointerCapture={(e) => handleViewportUp(e, true)}
         aria-label="Swipe to look around or tap objects to interact"
       />
 
-      {/* Left Virtual Movement Joystick */}
-      <div className="pointer-events-auto absolute left-4 bottom-5 sm:left-8 sm:bottom-8 z-10">
+      {/* Left Virtual Movement Joystick (generous touch capture hit-zone, zero backdrop-blur) */}
+      <div
+        className="pointer-events-auto absolute left-0 bottom-0 w-44 h-44 flex items-end justify-start pl-4 pb-5 sm:pl-8 sm:pb-8 z-10 touch-none"
+        onPointerDown={handleJoyDown}
+        onPointerMove={handleJoyMove}
+        onPointerUp={handleJoyUp}
+        onPointerCancel={handleJoyUp}
+        onLostPointerCapture={handleJoyUp}
+      >
         <div
-          className="relative w-28 h-28 rounded-full border border-[#555]/55 bg-[#050505]/50 backdrop-blur-[2px] flex items-center justify-center touch-none shadow-[0_0_24px_rgba(0,0,0,0.7)]"
-          onPointerDown={handleJoyDown}
-          onPointerMove={handleJoyMove}
-          onPointerUp={handleJoyUp}
-          onPointerCancel={handleJoyUp}
+          ref={joyRingRef}
+          className="relative w-28 h-28 rounded-full border border-[#555]/60 bg-[#050505]/65 flex items-center justify-center pointer-events-none"
         >
-          <div className="absolute inset-3 rounded-full border border-[#333]/40 pointer-events-none" />
+          <div className="absolute inset-3 rounded-full border border-[#333]/45 pointer-events-none" />
           <div
-            className="w-11 h-11 rounded-full bg-gradient-to-b from-[#7a0a0a] to-[#3d0404] border border-[#b82020] shadow-[0_0_14px_rgba(160,0,0,0.6)] pointer-events-none"
-            style={{ transform: `translate(${joyKnob.x}px, ${joyKnob.y}px)` }}
+            ref={knobRef}
+            className="w-11 h-11 rounded-full bg-[#6d0909] border border-[#cc2626] pointer-events-none will-change-transform"
+            style={{ transform: 'translate3d(0px, 0px, 0px)' }}
           />
         </div>
       </div>
 
       {/* Right Ergonomic Action Cluster (Contextual Button + Utility Controls) */}
       <div
-        className="pointer-events-auto absolute right-4 bottom-5 sm:right-8 sm:bottom-8 z-10 flex flex-col items-end gap-3"
+        className="pointer-events-auto absolute right-4 bottom-5 sm:right-8 sm:bottom-8 z-10 flex flex-col items-end gap-3 touch-none"
         onPointerDown={(e) => e.stopPropagation()}
       >
-        {/* Contextual Mobile-Only Interaction Button (shown ONLY when targeting an object) */}
-        <AnimatePresence>
-          {interactionPrompt && mobileActionLabel && (
-            <motion.button
-              type="button"
-              initial={{ opacity: 0, scale: 0.9, y: 6 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.9, y: 6 }}
-              transition={{ duration: 0.16 }}
-              onClick={(e) => {
-                e.stopPropagation();
-                window.dispatchEvent(new Event('the-haunted-interact'));
-              }}
-              className={`flex items-center gap-2.5 px-5 py-3.5 rounded-full font-cinzel text-xs tracking-[0.2em] uppercase active:scale-95 transition-transform ${
-                interactionPrompt.locked
-                  ? 'bg-[#2a1515]/95 border border-[#883333] text-[#d6a0a0]'
-                  : 'bg-[#8a0808] border-2 border-[#ff4444] text-white shadow-[0_0_24px_rgba(200,0,0,0.85)]'
-              }`}
-              aria-label={mobileActionLabel}
-            >
-              <Hand className="w-4 h-4" />
-              <span>{mobileActionLabel}</span>
-            </motion.button>
-          )}
-        </AnimatePresence>
+        {/* Contextual Mobile-Only Interaction Button (lightweight, zero Framer Motion overhead) */}
+        {interactionPrompt && mobileActionLabel && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              window.dispatchEvent(new Event('the-haunted-interact'));
+            }}
+            className={`flex items-center gap-2.5 px-5 py-3.5 rounded-full font-cinzel text-xs tracking-[0.2em] uppercase active:scale-95 ${
+              interactionPrompt.locked
+                ? 'bg-[#2a1515] border border-[#883333] text-[#d6a0a0]'
+                : 'bg-[#8a0808] border-2 border-[#ff4444] text-white'
+            }`}
+            aria-label={mobileActionLabel}
+          >
+            <Hand className="w-4 h-4" />
+            <span>{mobileActionLabel}</span>
+          </button>
+        )}
 
         <div className="flex items-center gap-2">
           {/* Journal Button */}
@@ -194,7 +256,7 @@ export const MobileControls: React.FC = () => {
               e.stopPropagation();
               setShowJournal(true, 'clues');
             }}
-            className="w-11 h-11 rounded-full border bg-[#0a0a0a]/85 border-[#554422] text-[#d4af37] inline-flex items-center justify-center active:scale-95"
+            className="w-11 h-11 rounded-full border bg-[#0a0a0a]/90 border-[#554422] text-[#d4af37] inline-flex items-center justify-center active:scale-95"
             aria-label="Open Journal"
           >
             <BookOpen className="w-4 h-4" />
@@ -207,7 +269,7 @@ export const MobileControls: React.FC = () => {
               e.stopPropagation();
               setShowJournal(true, 'rooms');
             }}
-            className="w-11 h-11 rounded-full border bg-[#0a0a0a]/85 border-[#554422] text-[#d4af37] inline-flex items-center justify-center active:scale-95"
+            className="w-11 h-11 rounded-full border bg-[#0a0a0a]/90 border-[#554422] text-[#d4af37] inline-flex items-center justify-center active:scale-95"
             aria-label="Open Inventory"
           >
             <KeyRound className="w-4 h-4" />
@@ -217,10 +279,10 @@ export const MobileControls: React.FC = () => {
           <button
             type="button"
             onClick={toggleRun}
-            className={`w-11 h-11 rounded-full border inline-flex items-center justify-center transition-all active:scale-95 ${
+            className={`w-11 h-11 rounded-full border inline-flex items-center justify-center active:scale-95 ${
               running
                 ? 'bg-[#650000] border-[#cc2222] text-white'
-                : 'bg-[#0a0a0a]/85 border-[#333] text-[#C9C9C9]'
+                : 'bg-[#0a0a0a]/90 border-[#333] text-[#C9C9C9]'
             }`}
             aria-label="Toggle Run"
           >
@@ -235,10 +297,10 @@ export const MobileControls: React.FC = () => {
               toggleFlashlight();
               audioSystem.playFlashlightClick();
             }}
-            className={`w-11 h-11 rounded-full border inline-flex items-center justify-center transition-all active:scale-95 ${
+            className={`w-11 h-11 rounded-full border inline-flex items-center justify-center active:scale-95 ${
               flashlightOn
-                ? 'bg-[#1c2220]/90 border-[#99aba6] text-[#eef5f2]'
-                : 'bg-[#0a0a0a]/85 border-[#333] text-[#666]'
+                ? 'bg-[#1c2220] border-[#99aba6] text-[#eef5f2]'
+                : 'bg-[#0a0a0a]/90 border-[#333] text-[#666]'
             }`}
             aria-label="Toggle Flashlight"
           >

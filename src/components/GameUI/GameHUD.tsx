@@ -92,8 +92,8 @@ export const GameHUD: React.FC = () => {
         </div>
       )}
 
-      {/* Top-Left: Standardized Objective Panel (responsive width avoids overlapping top-right buttons on narrow phones) */}
-      <div className="absolute top-3 left-3 sm:top-5 sm:left-5 w-[calc(100vw-156px)] max-w-[260px] sm:max-w-none sm:w-80 bg-[#070708]/75 border border-[#221c1c] px-3 py-2 sm:px-3.5 sm:py-2.5 backdrop-blur-[2px]">
+      {/* Top-Left: Standardized Objective Panel (responsive width, zero backdrop-blur on mobile) */}
+      <div className="absolute top-3 left-3 sm:top-5 sm:left-5 w-[calc(100vw-156px)] max-w-[260px] sm:max-w-none sm:w-80 bg-[#070708]/85 border border-[#221c1c] px-3 py-2 sm:px-3.5 sm:py-2.5">
         <div className="flex items-center justify-between gap-2">
           <span className="font-cinzel text-[10px] tracking-[0.26em] text-[#A00000] uppercase">
             STAGE {currentLevel.toString().padStart(2, '0')} / 10

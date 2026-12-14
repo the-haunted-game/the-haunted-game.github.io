@@ -27,7 +27,7 @@ const GatedKeyPickup: React.FC<{
   return <KeyPickup itemId={itemId} position={position} />;
 };
 
-/** Subtle glowing indicator on puzzle mechanisms until solved */
+/** Subtle glowing indicator on puzzle mechanisms until solved (emissive only — zero extra PointLights) */
 const PuzzlePedestal: React.FC<{
   puzzleId: string;
   position: [number, number, number];
@@ -41,16 +41,11 @@ const PuzzlePedestal: React.FC<{
         <meshStandardMaterial
           color={solved ? '#1e3326' : '#261a18'}
           emissive={solved ? '#288a48' : color}
-          emissiveIntensity={solved ? 0.5 : 0.85}
+          emissiveIntensity={solved ? 0.8 : 1.3}
           metalness={0.55}
           roughness={0.5}
         />
       </mesh>
-      <pointLight
-        color={solved ? '#44cc77' : color}
-        intensity={solved ? 0.6 : 1.1}
-        distance={3.2}
-      />
     </group>
   );
 };
@@ -60,6 +55,7 @@ const RockingChair: React.FC<{ position: [number, number, number] }> = ({ positi
   const ref = useRef<THREE.Group>(null);
   const boost = useGameStore((s) => s.envState.rockingBoost);
   useFrame(({ clock }) => {
+    if (useGameStore.getState().phase !== 'playing') return;
     if (ref.current) {
       const speed = boost ? 4.4 : 1.7;
       const amp = boost ? 0.24 : 0.11;
@@ -87,6 +83,13 @@ const RockingChair: React.FC<{ position: [number, number, number] }> = ({ positi
 };
 
 export const TenRoomsWorld: React.FC = () => {
+  const currentLevel = useGameStore((s) => s.currentLevel);
+  const graphicsQuality = useGameStore((s) => s.settings.graphicsQuality);
+  const isLowQuality = graphicsQuality === 'low';
+
+  // Room-based streaming: mount only current room + immediate neighbors (cuts GPU load & draw calls by ~70%)
+  const isRoomActive = (id: number) => Math.abs(id - currentLevel) <= 1;
+
   const wallTex = useMemo(() => textureGenerator.getHospitalWall(18, 1), []);
   const floorTex = useMemo(() => textureGenerator.getHospitalFloor(6, 42), []);
   const ceilTex = useMemo(() => textureGenerator.getCeilingTiles(4, 36), []);
@@ -154,28 +157,33 @@ export const TenRoomsWorld: React.FC = () => {
 
             <HorrorDoor doorId={m.doorId} position={[0, 0, doorZ]} variant={doorVariant} />
 
-            {/* Darker Atmospheric Room Lights + Subtle Emergency Red Sconces in key rooms */}
-            <FlickeringLight
-              position={[0, H - 0.1, midZ + 2.8]}
-              color={m.accentColor}
-              intensity={1.65}
-              distance={12}
-              flickerSpeed={0.8 + id * 0.12}
-            />
-            <FlickeringLight
-              position={[0, H - 0.1, midZ - 2.8]}
-              color={m.accentColor}
-              intensity={1.45}
-              distance={12}
-              flickerSpeed={1.1 + id * 0.1}
-            />
-            {(id === 1 || id === 5 || id === 6 || id === 10) && (
+            {/* Streamed Atmospheric Room Lights (only active rooms have PointLights; 1 light on low quality) */}
+            {isRoomActive(id) && (
+              <>
+                <FlickeringLight
+                  position={[0, H - 0.1, isLowQuality ? midZ : midZ + 2.8]}
+                  color={m.accentColor}
+                  intensity={isLowQuality ? 2.1 : 1.65}
+                  distance={isLowQuality ? 14 : 12}
+                  flickerSpeed={0.8 + id * 0.12}
+                />
+                {!isLowQuality && (
+                  <FlickeringLight
+                    position={[0, H - 0.1, midZ - 2.8]}
+                    color={m.accentColor}
+                    intensity={1.45}
+                    distance={12}
+                    flickerSpeed={1.1 + id * 0.1}
+                  />
+                )}
+              </>
+            )}
+            {(id === 1 || id === 5 || id === 6 || id === 10) && isRoomActive(id) && (
               <group position={[5.25, 2.5, doorZ + 1.2]}>
                 <mesh>
                   <boxGeometry args={[0.14, 0.22, 0.14]} />
-                  <meshStandardMaterial color="#3a0404" emissive="#c41212" emissiveIntensity={2.0} />
+                  <meshStandardMaterial color="#3a0404" emissive="#c41212" emissiveIntensity={2.4} />
                 </mesh>
-                <pointLight color="#a81212" intensity={1.4} distance={6.5} decay={2} />
               </group>
             )}
           </group>
@@ -183,6 +191,7 @@ export const TenRoomsWorld: React.FC = () => {
       })}
 
       {/* ==================== ROOM 01: THE RECEPTION (z: +6 to -8) ==================== */}
+      {isRoomActive(1) && (
       <group>
         <mesh position={[-2.6, 0.55, 0.5]} castShadow receiveShadow>
           <boxGeometry args={[3.0, 1.1, 0.85]} />
@@ -213,8 +222,10 @@ export const TenRoomsWorld: React.FC = () => {
         <Wheelchair position={[3.2, 0, 1.8]} rotationY={-2.1} />
         <WallWriting text="PATIENT 409" position={[5.3, 1.9, -2.5]} rotation={[0, -Math.PI / 2, 0]} />
       </group>
+      )}
 
       {/* ==================== ROOM 02: THE PATIENT WARD (z: -8 to -22) ==================== */}
+      {isRoomActive(2) && (
       <group>
         <HospitalBed position={[-3.6, 0, -11.5]} rotationY={0} />
         <HospitalBed position={[3.6, 0, -11.5]} rotationY={Math.PI} />
@@ -248,8 +259,10 @@ export const TenRoomsWorld: React.FC = () => {
         <GatedKeyPickup itemId="key_room_02" puzzleId="puzzle_room_02" position={[-3.2, 0.92, -11.5]} />
         <BloodDecal position={[0.4, 0.015, -15.2]} scale={1.3} />
       </group>
+      )}
 
       {/* ==================== ROOM 03: THE MIRROR ROOM (z: -22 to -36) ==================== */}
+      {isRoomActive(3) && (
       <group>
         {[
           { pos: [-5.28, 1.75, -26.5], rot: [0, Math.PI / 2, 0], label: 'I' },
@@ -283,8 +296,10 @@ export const TenRoomsWorld: React.FC = () => {
         <GatedKeyPickup itemId="key_room_03" puzzleId="puzzle_room_03" position={[4.5, 1.35, -29.0]} />
         <WallWriting text="CRESCENT WATCHES" position={[-5.25, 2.9, -29.0]} rotation={[0, Math.PI / 2, 0]} />
       </group>
+      )}
 
       {/* ==================== ROOM 04: THE NURSERY (z: -36 to -50) ==================== */}
+      {isRoomActive(4) && (
       <group>
         <RockingChair position={[-3.2, 0, -45.5]} />
         {/* Small Children's Cots */}
@@ -321,8 +336,10 @@ export const TenRoomsWorld: React.FC = () => {
         <PuzzlePedestal puzzleId="puzzle_room_04" position={[2.8, 0.45, -43.0]} color="#b09246" />
         <GatedKeyPickup itemId="key_room_04" puzzleId="puzzle_room_04" position={[2.8, 0.95, -43.0]} />
       </group>
+      )}
 
       {/* ==================== ROOM 05: THE OPERATING ROOM (z: -50 to -64) ==================== */}
+      {isRoomActive(5) && (
       <group>
         {/* Central Stainless Operating Table */}
         <mesh position={[0, 0.45, -57]}>
@@ -363,8 +380,10 @@ export const TenRoomsWorld: React.FC = () => {
         <PuzzlePedestal puzzleId="puzzle_room_05" position={[-4.75, 1.35, -57.0]} color="#3c9484" />
         <GatedKeyPickup itemId="key_room_05" puzzleId="puzzle_room_05" position={[-4.55, 1.3, -57.0]} />
       </group>
+      )}
 
       {/* ==================== ROOM 06: THE BASEMENT (z: -64 to -78) ==================== */}
+      {isRoomActive(6) && (
       <group>
         {/* Exposed Industrial Ceiling & Wall Pipes */}
         {[-5.15, 5.15].map((px, i) => (
@@ -391,8 +410,10 @@ export const TenRoomsWorld: React.FC = () => {
         <PuzzlePedestal puzzleId="puzzle_room_06" position={[-4.8, 1.4, -71.5]} color="#3c98c4" />
         <GatedKeyPickup itemId="key_room_06" puzzleId="puzzle_room_06" position={[-4.45, 1.3, -71.5]} />
       </group>
+      )}
 
       {/* ==================== ROOM 07: THE MORGUE (z: -78 to -92) ==================== */}
+      {isRoomActive(7) && (
       <group>
         {/* Stainless Autopsy Table */}
         <mesh position={[0, 0.88, -85]}>
@@ -426,8 +447,10 @@ export const TenRoomsWorld: React.FC = () => {
         {/* Room 07 Exclusive Morgue Tables, Motionless Bodies & One-Time Standing Body Setpiece */}
         <MorgueSetpiece />
       </group>
+      )}
 
       {/* ==================== ROOM 08: THE CHAPEL (z: -92 to -106) ==================== */}
+      {isRoomActive(8) && (
       <group>
         {/* Wooden Chapel Pews */}
         {[-95.5, -98.0, -100.2].map((pz, i) => (
@@ -462,14 +485,19 @@ export const TenRoomsWorld: React.FC = () => {
               <cylinderGeometry args={[0.04, 0.045, 0.26, 8]} />
               <meshStandardMaterial color="#d8cfb8" roughness={0.85} />
             </mesh>
-            <pointLight position={[0, 0.2, 0]} color="#ffb266" intensity={1.4} distance={5} />
+            <mesh position={[0, 0.16, 0]}>
+              <sphereGeometry args={[0.025, 6, 6]} />
+              <meshStandardMaterial color="#ffdca0" emissive="#ff9933" emissiveIntensity={3.0} />
+            </mesh>
           </group>
         ))}
         <PuzzlePedestal puzzleId="puzzle_room_08" position={[0, 1.24, -102.5]} color="#c48a42" />
         <GatedKeyPickup itemId="key_room_08" puzzleId="puzzle_room_08" position={[0, 1.48, -102.1]} />
       </group>
+      )}
 
       {/* ==================== ROOM 09: THE ARCHIVE (z: -106 to -120) ==================== */}
+      {isRoomActive(9) && (
       <group>
         {/* Towering Filing Cabinet & Shelf Rows */}
         {[
@@ -506,8 +534,10 @@ export const TenRoomsWorld: React.FC = () => {
         <PuzzlePedestal puzzleId="puzzle_room_09" position={[3.4, 1.15, -115.0]} color="#b09658" />
         <GatedKeyPickup itemId="key_room_09" puzzleId="puzzle_room_09" position={[3.4, 1.42, -114.7]} />
       </group>
+      )}
 
       {/* ==================== ROOM 10: THE FINAL CORRIDOR (z: -120 to -138) ==================== */}
+      {isRoomActive(10) && (
       <group>
         <WallWriting text="409 • 1974 • ELENA" position={[-5.25, 2.0, -128.0]} rotation={[0, Math.PI / 2, 0]} scale={[3.4, 1.1, 1]} />
         <WallWriting text="IT FOLLOWS YOU" position={[5.25, 2.0, -131.5]} rotation={[0, -Math.PI / 2, 0]} scale={[3.4, 1.1, 1]} />
@@ -529,6 +559,7 @@ export const TenRoomsWorld: React.FC = () => {
         {/* Cold Moonlight beyond the Final Exit Door */}
         <pointLight position={[0, 2.2, -138.6]} color="#a6cde0" intensity={3.4} distance={10} />
       </group>
+      )}
     </group>
   );
 };

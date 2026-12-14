@@ -33,6 +33,12 @@ export const PlayerController: React.FC = () => {
   const forwardVec = useRef(new THREE.Vector3());
   const rightVec = useRef(new THREE.Vector3());
   const targetPosVec = useRef(new THREE.Vector3());
+  const lookDirVec = useRef(new THREE.Vector3());
+  const rightOffsetVec = useRef(new THREE.Vector3());
+  const isTouchDeviceRef = useRef(
+    typeof window !== 'undefined' &&
+      ('ontouchstart' in window || navigator.maxTouchPoints > 0)
+  );
 
   useEffect(() => {
     scene.add(flashTargetRef.current);
@@ -262,6 +268,8 @@ export const PlayerController: React.FC = () => {
     };
 
     const onCanvasClick = () => {
+      // Never request desktop Pointer Lock on touch/mobile devices
+      if (isTouchDeviceRef.current) return;
       const state = useGameStore.getState();
       if (
         state.phase === 'playing' &&
@@ -383,14 +391,14 @@ export const PlayerController: React.FC = () => {
     );
     camera.quaternion.setFromEuler(euler.current);
 
-    const lookDir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-    playerRuntime.lookDirection.x = lookDir.x;
-    playerRuntime.lookDirection.y = lookDir.y;
-    playerRuntime.lookDirection.z = lookDir.z;
+    lookDirVec.current.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    playerRuntime.lookDirection.x = lookDirVec.current.x;
+    playerRuntime.lookDirection.y = lookDirVec.current.y;
+    playerRuntime.lookDirection.z = lookDirVec.current.z;
 
     audioSystem.updateListener(
       [camera.position.x, camera.position.y, camera.position.z],
-      [lookDir.x, lookDir.y, lookDir.z]
+      [lookDirVec.current.x, lookDirVec.current.y, lookDirVec.current.z]
     );
 
     if (moving) {
@@ -405,15 +413,15 @@ export const PlayerController: React.FC = () => {
       stepTimer.current = 0.35;
     }
 
-    // Crisp primary exploration flashlight (always functional in darker environment)
+    // Crisp primary exploration flashlight (zero per-frame allocations)
     if (flashlightRef.current) {
-      const rightOffset = rightVec.current.clone().multiplyScalar(0.16);
+      rightOffsetVec.current.copy(rightVec.current).multiplyScalar(0.16);
       flashlightRef.current.position.set(
-        camera.position.x + rightOffset.x,
+        camera.position.x + rightOffsetVec.current.x,
         camera.position.y - 0.14,
-        camera.position.z + rightOffset.z
+        camera.position.z + rightOffsetVec.current.z
       );
-      targetPosVec.current.copy(camera.position).addScaledVector(lookDir, 10);
+      targetPosVec.current.copy(camera.position).addScaledVector(lookDirVec.current, 10);
       flashTargetRef.current.position.copy(targetPosVec.current);
       flashlightRef.current.target = flashTargetRef.current;
 
@@ -426,9 +434,10 @@ export const PlayerController: React.FC = () => {
       }
     }
 
-    // 10Hz HUD, room detection, interaction scanner & HorrorDirector tick
+    // Throttled HUD, room detection, interaction scanner & HorrorDirector tick (5.5Hz mobile / 10Hz desktop)
     hudSyncTimer.current += delta;
-    if (hudSyncTimer.current >= 0.1) {
+    const syncInterval = isTouchDeviceRef.current ? 0.18 : 0.1;
+    if (hudSyncTimer.current >= syncInterval) {
       hudSyncTimer.current = 0;
 
       if (state.isRunning !== running) state.setIsRunning(running);
@@ -446,12 +455,6 @@ export const PlayerController: React.FC = () => {
       if (detectedRoom !== state.currentLevel) {
         state.setCurrentLevel(detectedRoom);
       }
-
-      state.setPlayerPosition([
-        playerRuntime.position.x,
-        playerRuntime.position.y,
-        playerRuntime.position.z,
-      ]);
 
       // Exact center-of-camera raycasting via centralized InteractionManager
       const best = interactionManager.updateTarget(camera, {

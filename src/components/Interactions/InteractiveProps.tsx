@@ -28,7 +28,12 @@ export const HorrorDoor: React.FC<HorrorDoorProps> = ({
 
   useFrame((_, delta) => {
     if (!pivotRef.current) return;
+    if (useGameStore.getState().phase !== 'playing') return;
     const targetRot = isOpen ? Math.PI * 0.56 : 0;
+    if (Math.abs(pivotRef.current.rotation.y - targetRot) < 0.002) {
+      pivotRef.current.rotation.y = targetRot;
+      return;
+    }
     pivotRef.current.rotation.y = THREE.MathUtils.lerp(
       pivotRef.current.rotation.y,
       targetRot,
@@ -52,7 +57,7 @@ export const HorrorDoor: React.FC<HorrorDoorProps> = ({
         <meshStandardMaterial color="#121212" roughness={0.9} />
       </mesh>
 
-      {/* Glowing green EXIT sign above false exit door */}
+      {/* Glowing green EXIT sign above false exit door (emissive, zero extra pointLight) */}
       {variant === 'exit' && (
         <group position={[0, height + 0.34, 0.12]}>
           <mesh>
@@ -63,7 +68,6 @@ export const HorrorDoor: React.FC<HorrorDoorProps> = ({
               emissiveIntensity={2.2}
             />
           </mesh>
-          <pointLight color="#33ff77" intensity={2.4} distance={6} />
         </group>
       )}
 
@@ -114,6 +118,7 @@ export const FlickeringLight: React.FC<FlickeringLightProps> = ({
 
   useFrame(() => {
     const state = useGameStore.getState();
+    if (state.phase !== 'playing') return;
     const switchedOn = switchId ? state.toggledLights[switchId] !== false : true;
 
     if (!switchedOn) {
@@ -240,6 +245,7 @@ export const KeyPickup: React.FC<{
   const meshRef = useRef<THREE.Group>(null);
 
   useFrame(({ clock }) => {
+    if (useGameStore.getState().phase !== 'playing') return;
     if (meshRef.current) {
       meshRef.current.rotation.y = clock.getElapsedTime() * 1.4;
       meshRef.current.position.y = position[1] + Math.sin(clock.getElapsedTime() * 3) * 0.03;
@@ -275,9 +281,14 @@ export const KeyPickup: React.FC<{
       {/* Teeth */}
       <mesh position={[0.1, -0.022, 0]}>
         <boxGeometry args={[0.04, 0.03, 0.012]} />
-        <meshStandardMaterial color="#d4af37" metalness={0.85} roughness={0.25} />
+        <meshStandardMaterial
+          color="#d4af37"
+          emissive="#8a6214"
+          emissiveIntensity={0.95}
+          metalness={0.85}
+          roughness={0.25}
+        />
       </mesh>
-      <pointLight color="#ffcc66" intensity={0.85} distance={2.5} />
     </group>
   );
 };
@@ -337,7 +348,7 @@ export const WallWriting: React.FC<{
 
 export const DustParticles: React.FC = () => {
   const quality = useGameStore((s) => s.settings.graphicsQuality);
-  const count = quality === 'low' ? 120 : quality === 'medium' ? 280 : 480;
+  const count = quality === 'low' ? 60 : quality === 'medium' ? 160 : 360;
   const pointsRef = useRef<THREE.Points>(null);
 
   const positions = useMemo(() => {
@@ -351,6 +362,7 @@ export const DustParticles: React.FC = () => {
   }, [count]);
 
   useFrame(({ clock }) => {
+    if (useGameStore.getState().phase !== 'playing') return;
     if (pointsRef.current) {
       pointsRef.current.position.y = Math.sin(clock.getElapsedTime() * 0.4) * 0.12;
     }

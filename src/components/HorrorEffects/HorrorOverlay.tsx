@@ -10,15 +10,13 @@ import { useGameStore } from '../../store/gameStore';
  */
 export const HorrorOverlay: React.FC = () => {
   const activeScare = useGameStore((s) => s.activeScare);
-  const glitchIntensity = useGameStore((s) => s.glitchIntensity);
-  const bloodOverlay = useGameStore((s) => s.bloodOverlay);
   const endingFade = useGameStore((s) => s.endingFade);
-  const reducedFlashing = useGameStore((s) => s.settings.reducedFlashing);
+  const graphicsQuality = useGameStore((s) => s.settings.graphicsQuality);
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 overflow-hidden">
-      {/* Subtle 35mm film grain & dark cinematic vignette */}
-      <div className="horror-grain absolute inset-0 opacity-40" />
+      {/* Subtle 35mm film grain (disabled on low/mobile quality to prevent GPU overdraw) & cinematic vignette */}
+      {graphicsQuality !== 'low' && <div className="horror-grain absolute inset-0 opacity-40" />}
       <div className="horror-vignette absolute inset-0 opacity-65" />
 
       {/* Subtle Cracked Mirror Glass Overlay ONLY during Mirror Room glass crack audio scare */}
