@@ -1,0 +1,467 @@
+import React, { useEffect, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import * as THREE from 'three';
+import { playerRuntime, useGameStore } from '../../store/gameStore';
+import { collisionSystem } from '../../systems/CollisionSystem';
+import { interactionManager } from '../../systems/InteractionManager';
+import { ROOMS_METADATA } from '../../data/roomsData';
+import { audioSystem } from '../../systems/AudioSystem';
+import { horrorDirector } from '../../systems/HorrorDirector';
+import { jumpScareManager } from '../../systems/JumpScareManager';
+import { pointerLockManager } from '../../systems/PointerLockManager';
+import { RoomId } from '../../types/horror';
+
+const WALK_SPEED = 3.2;
+const RUN_SPEED = 5.4;
+const EYE_HEIGHT = 1.65;
+
+export const PlayerController: React.FC = () => {
+  const { camera, gl, scene } = useThree();
+
+  const keys = useRef<Record<string, boolean>>({});
+  const eKeyHeld = useRef(false);
+  const fKeyHeld = useRef(false);
+  const jKeyHeld = useRef(false);
+  const flashlightRef = useRef<THREE.SpotLight>(null);
+  const flashTargetRef = useRef<THREE.Object3D>(new THREE.Object3D());
+  const fillLightRef = useRef<THREE.PointLight>(null);
+
+  const stepTimer = useRef(0);
+  const hudSyncTimer = useRef(0);
+  const euler = useRef(new THREE.Euler(0, 0, 0, 'YXZ'));
+  const forwardVec = useRef(new THREE.Vector3());
+  const rightVec = useRef(new THREE.Vector3());
+  const targetPosVec = useRef(new THREE.Vector3());
+
+  useEffect(() => {
+    scene.add(flashTargetRef.current);
+    return () => {
+      scene.remove(flashTargetRef.current);
+    };
+  }, [scene]);
+
+  const triggerInteraction = () => {
+    const state = useGameStore.getState();
+    if (state.phase !== 'playing') return;
+
+    if (state.inspectedDocument) {
+      state.closeDocument();
+      pointerLockManager.requestLock();
+      return;
+    }
+    if (state.activePuzzleId || state.showJournal) return;
+
+    // Re-validate the exact center-crosshair raycast target synchronously on E press
+    const obj = interactionManager.updateTarget(camera, {
+      flashlightOn: state.flashlightOn,
+      inventory: state.inventory,
+      solvedPuzzles: state.solvedPuzzles,
+      openedDoors: state.openedDoors,
+    });
+    if (!obj) return;
+
+    if (obj.kind === 'puzzle' && obj.puzzleId) {
+      if (state.isPuzzleSolved(obj.puzzleId)) {
+        state.showSubtitle('Mechanism already unlocked. Collect the key inside.', undefined, 3000);
+        return;
+      }
+      audioSystem.playPickup();
+      state.openPuzzle(obj.puzzleId);
+      return;
+    }
+
+    if (obj.kind === 'key' && obj.keyItemId) {
+      if (obj.requiredPuzzle && !state.isPuzzleSolved(obj.requiredPuzzle)) {
+        state.showSubtitle('Solve the room puzzle first to access this compartment.', undefined, 3000);
+        return;
+      }
+      if (!state.hasItem(obj.keyItemId)) {
+        state.addItem(obj.keyItemId);
+        interactionManager.clearTarget();
+        audioSystem.playPickup();
+      }
+      return;
+    }
+
+    if (obj.kind === 'document' && obj.document) {
+      if (obj.document.medium === 'telephone' || obj.document.medium === 'audio_tape') {
+        audioSystem.playRadioTransmission(obj.position, 'env');
+      } else {
+        audioSystem.playPickup();
+      }
+      audioSystem.playHeartbeat(0.32);
+      state.openDocument(obj.document);
+      if (obj.onSpecialTrigger === 'haunted_photo') {
+        setTimeout(() => {
+          const cur = useGameStore.getState();
+          if (cur.inspectedDocument?.id === 'r1_haunted_photo') {
+            cur.revealHauntedPhoto();
+            audioSystem.playAudioScareImpact('ear_whisper');
+            cur.showSubtitle('The writing on the photograph just appeared...', undefined, 4200);
+          }
+        }, 2600);
+      }
+      return;
+    }
+
+    if (obj.kind === 'door' && obj.doorId) {
+      if (obj.requiredKey && !state.hasItem(obj.requiredKey)) {
+        audioSystem.playMetalImpact(obj.position);
+        // Paranoia: unexplained knocking from the OTHER side of the locked door!
+        setTimeout(() => {
+          audioSystem.playKnocking([obj.position[0], 1.5, obj.position[2] - 1.2]);
+        }, 420);
+        const roomMeta = ROOMS_METADATA[obj.roomId];
+        state.showSubtitle(
+          `Locked — something knocked from the other side. Find the ${roomMeta.keyName}.`,
+          undefined,
+          3800
+        );
+        return;
+      }
+
+      const nextOpen = !state.openedDoors[obj.doorId];
+      state.setDoorOpen(obj.doorId, nextOpen);
+      audioSystem.playDoorCreak(obj.position);
+
+      if (obj.onSpecialTrigger === 'true_exit' && nextOpen) {
+        audioSystem.playHeavyDoorOpen();
+        jumpScareManager.triggerFinalEndingScare();
+      }
+    }
+  };
+
+  useEffect(() => {
+    const handler = () => triggerInteraction();
+    window.addEventListener('the-haunted-interact', handler);
+    return () => window.removeEventListener('the-haunted-interact', handler);
+  }, []);
+
+  useEffect(() => {
+    // Attach centralized PointerLockManager once for this WebGL canvas
+    const detachPointerLock = pointerLockManager.attach(gl.domElement, () => {
+      // Clear held keys on window blur so movement never gets stuck
+      keys.current = {};
+      eKeyHeld.current = false;
+      fKeyHeld.current = false;
+      jKeyHeld.current = false;
+    });
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const code = e.code;
+      keys.current[code] = true;
+      const state = useGameStore.getState();
+
+      if (code === 'Escape') {
+        // Active modals are already closed in capture phase by ModalKeyboardController
+        if (state.inspectedDocument || state.activePuzzleId || state.showJournal) {
+          return;
+        }
+        if (state.phase === 'playing') {
+          pointerLockManager.releaseLock();
+          state.setPhase('paused');
+        } else if (state.phase === 'paused') {
+          state.setShowSettings(false);
+          state.setPhase('playing');
+        }
+        return;
+      }
+
+      if (state.phase !== 'playing') return;
+
+      if (code === 'KeyJ' && !e.repeat && !jKeyHeld.current && !state.activePuzzleId && !state.inspectedDocument) {
+        jKeyHeld.current = true;
+        const next = !state.showJournal;
+        if (next) pointerLockManager.releaseLock();
+        state.setShowJournal(next);
+        return;
+      }
+
+      if (code === 'KeyF' && !e.repeat && !fKeyHeld.current && !state.activePuzzleId && !state.showJournal) {
+        fKeyHeld.current = true;
+        state.toggleFlashlight();
+        audioSystem.playFlashlightClick();
+        return;
+      }
+
+      if (code === 'KeyE' && !e.repeat && !eKeyHeld.current && !state.activePuzzleId && !state.showJournal) {
+        eKeyHeld.current = true;
+        triggerInteraction();
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      keys.current[e.code] = false;
+      if (e.code === 'KeyE') eKeyHeld.current = false;
+      if (e.code === 'KeyF') fKeyHeld.current = false;
+      if (e.code === 'KeyJ') jKeyHeld.current = false;
+    };
+
+    const onMouseMove = (e: MouseEvent) => {
+      const state = useGameStore.getState();
+      if (
+        state.phase !== 'playing' ||
+        state.inspectedDocument ||
+        state.activePuzzleId ||
+        state.showJournal
+      ) {
+        return;
+      }
+      if (!pointerLockManager.isLocked()) return;
+
+      const sens = 0.0021 * state.settings.mouseSensitivity;
+      playerRuntime.rotation.yaw -= e.movementX * sens;
+      playerRuntime.rotation.pitch = Math.max(
+        -Math.PI / 2.25,
+        Math.min(Math.PI / 2.25, playerRuntime.rotation.pitch - e.movementY * sens)
+      );
+    };
+
+    const onCanvasClick = () => {
+      const state = useGameStore.getState();
+      if (
+        state.phase === 'playing' &&
+        !state.inspectedDocument &&
+        !state.activePuzzleId &&
+        !state.showJournal &&
+        !state.showSettings
+      ) {
+        pointerLockManager.requestLock();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('mousemove', onMouseMove);
+    gl.domElement.addEventListener('click', onCanvasClick);
+
+    return () => {
+      detachPointerLock();
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('mousemove', onMouseMove);
+      gl.domElement.removeEventListener('click', onCanvasClick);
+    };
+  }, [gl]);
+
+  useFrame((rootState, rawDelta) => {
+    const delta = Math.min(rawDelta, 0.05);
+    const state = useGameStore.getState();
+    const t = rootState.clock.getElapsedTime();
+
+    if (playerRuntime.resetPosition) {
+      playerRuntime.position = { x: 0, y: EYE_HEIGHT, z: 4.2 };
+      playerRuntime.rotation = { yaw: 0, pitch: 0 };
+      playerRuntime.resetPosition = false;
+    }
+
+    if (state.phase !== 'playing') return;
+
+    const modalOpen = Boolean(
+      state.inspectedDocument || state.activePuzzleId || state.showJournal
+    );
+
+    if (!modalOpen && (playerRuntime.mobileInput.lookDeltaX !== 0 || playerRuntime.mobileInput.lookDeltaY !== 0)) {
+      const sens = 0.004 * state.settings.mouseSensitivity;
+      playerRuntime.rotation.yaw -= playerRuntime.mobileInput.lookDeltaX * sens;
+      playerRuntime.rotation.pitch = Math.max(
+        -Math.PI / 2.25,
+        Math.min(Math.PI / 2.25, playerRuntime.rotation.pitch - playerRuntime.mobileInput.lookDeltaY * sens)
+      );
+      playerRuntime.mobileInput.lookDeltaX = 0;
+      playerRuntime.mobileInput.lookDeltaY = 0;
+    }
+
+    let moveForward = 0;
+    let moveRight = 0;
+    if (!modalOpen) {
+      if (keys.current['KeyW'] || keys.current['ArrowUp']) moveForward += 1;
+      if (keys.current['KeyS'] || keys.current['ArrowDown']) moveForward -= 1;
+      if (keys.current['KeyD'] || keys.current['ArrowRight']) moveRight += 1;
+      if (keys.current['KeyA'] || keys.current['ArrowLeft']) moveRight -= 1;
+
+      moveForward += playerRuntime.mobileInput.moveY;
+      moveRight += playerRuntime.mobileInput.moveX;
+    }
+
+    const moving = Math.abs(moveForward) > 0.05 || Math.abs(moveRight) > 0.05;
+    const running =
+      moving &&
+      (keys.current['ShiftLeft'] || keys.current['ShiftRight'] || playerRuntime.mobileInput.running);
+
+    const speed = running ? RUN_SPEED : WALK_SPEED;
+
+    const sinY = Math.sin(playerRuntime.rotation.yaw);
+    const cosY = Math.cos(playerRuntime.rotation.yaw);
+    forwardVec.current.set(-sinY, 0, -cosY);
+    rightVec.current.set(cosY, 0, -sinY);
+
+    let dx = forwardVec.current.x * moveForward + rightVec.current.x * moveRight;
+    let dz = forwardVec.current.z * moveForward + rightVec.current.z * moveRight;
+    const len = Math.hypot(dx, dz);
+    if (len > 1) {
+      dx /= len;
+      dz /= len;
+    }
+
+    const resolved = collisionSystem.resolveMovement(
+      playerRuntime.position.x,
+      playerRuntime.position.z,
+      playerRuntime.position.x + dx * speed * delta,
+      playerRuntime.position.z + dz * speed * delta,
+      state.openedDoors
+    );
+
+    playerRuntime.position.x = resolved.x;
+    playerRuntime.position.z = resolved.z;
+
+    const motionMult = state.settings.reducedMotion ? 0.15 : state.settings.motionIntensity;
+    const breathBob = Math.sin(t * 1.8) * 0.014 * motionMult;
+    const walkBob = moving
+      ? Math.sin(t * (running ? 12.2 : 8.0)) * (running ? 0.05 : 0.03) * motionMult
+      : 0;
+
+    const shake = state.cameraShake * (state.settings.reducedMotion ? 0.2 : 1);
+    const shakeX = shake > 0 ? (Math.random() - 0.5) * 0.12 * shake : 0;
+    const shakeY = shake > 0 ? (Math.random() - 0.5) * 0.12 * shake : 0;
+
+    camera.position.set(
+      playerRuntime.position.x + shakeX,
+      EYE_HEIGHT + breathBob + walkBob + shakeY,
+      playerRuntime.position.z
+    );
+
+    euler.current.set(
+      playerRuntime.rotation.pitch + shakeY * 0.35,
+      playerRuntime.rotation.yaw + shakeX * 0.35,
+      0,
+      'YXZ'
+    );
+    camera.quaternion.setFromEuler(euler.current);
+
+    const lookDir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    playerRuntime.lookDirection.x = lookDir.x;
+    playerRuntime.lookDirection.y = lookDir.y;
+    playerRuntime.lookDirection.z = lookDir.z;
+
+    audioSystem.updateListener(
+      [camera.position.x, camera.position.y, camera.position.z],
+      [lookDir.x, lookDir.y, lookDir.z]
+    );
+
+    if (moving) {
+      playerRuntime.lastMoveAt = Date.now();
+      stepTimer.current += delta;
+      const stepInterval = running ? 0.34 : 0.54;
+      if (stepTimer.current >= stepInterval) {
+        stepTimer.current = 0;
+        audioSystem.playFootstep(running, state.currentLevel === 6 || state.currentLevel === 7);
+      }
+    } else {
+      stepTimer.current = 0.35;
+    }
+
+    // Crisp primary exploration flashlight (always functional in darker environment)
+    if (flashlightRef.current) {
+      const rightOffset = rightVec.current.clone().multiplyScalar(0.16);
+      flashlightRef.current.position.set(
+        camera.position.x + rightOffset.x,
+        camera.position.y - 0.14,
+        camera.position.z + rightOffset.z
+      );
+      targetPosVec.current.copy(camera.position).addScaledVector(lookDir, 10);
+      flashTargetRef.current.position.copy(targetPosVec.current);
+      flashlightRef.current.target = flashTargetRef.current;
+
+      flashlightRef.current.intensity = state.flashlightOn
+        ? 19.0 * state.settings.flashlightSensitivity
+        : 0;
+      if (fillLightRef.current) {
+        fillLightRef.current.position.copy(camera.position);
+        fillLightRef.current.intensity = state.flashlightOn ? 0.65 : 0.18;
+      }
+    }
+
+    // 10Hz HUD, room detection, interaction scanner & HorrorDirector tick
+    hudSyncTimer.current += delta;
+    if (hudSyncTimer.current >= 0.1) {
+      hudSyncTimer.current = 0;
+
+      if (state.isRunning !== running) state.setIsRunning(running);
+
+      // Detect which of the 10 rooms the player is in by Z coordinate
+      const pz = playerRuntime.position.z;
+      let detectedRoom: RoomId = 1;
+      for (const r of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as RoomId[]) {
+        const meta = ROOMS_METADATA[r];
+        if (pz <= meta.zStart && pz >= meta.zEnd) {
+          detectedRoom = r;
+          break;
+        }
+      }
+      if (detectedRoom !== state.currentLevel) {
+        state.setCurrentLevel(detectedRoom);
+      }
+
+      state.setPlayerPosition([
+        playerRuntime.position.x,
+        playerRuntime.position.y,
+        playerRuntime.position.z,
+      ]);
+
+      // Exact center-of-camera raycasting via centralized InteractionManager
+      const best = interactionManager.updateTarget(camera, {
+        flashlightOn: state.flashlightOn,
+        inventory: state.inventory,
+        solvedPuzzles: state.solvedPuzzles,
+        openedDoors: state.openedDoors,
+      });
+
+      if (best) {
+        const locked = Boolean(best.requiredKey && !state.hasItem(best.requiredKey));
+        const actionText =
+          best.kind === 'door' && best.doorId && state.openedDoors[best.doorId]
+            ? 'Close'
+            : best.actionText;
+
+        if (
+          state.interactionPrompt?.id !== best.id ||
+          state.interactionPrompt?.actionText !== actionText ||
+          state.interactionPrompt?.locked !== locked
+        ) {
+          state.setInteractionPrompt({
+            id: best.id,
+            label: best.label,
+            actionText,
+            locked,
+            requiredKey: best.requiredKey,
+          });
+        }
+      } else if (state.interactionPrompt !== null) {
+        state.setInteractionPrompt(null);
+      }
+
+      horrorDirector.tick(Date.now());
+    }
+  });
+
+  const castShadow = useGameStore((s) => s.settings.graphicsQuality !== 'low');
+
+  return (
+    <>
+      <spotLight
+        ref={flashlightRef}
+        color="#eef4ee"
+        intensity={15.5}
+        distance={28}
+        angle={0.55}
+        penumbra={0.6}
+        decay={1.45}
+        castShadow={castShadow}
+        shadow-mapSize-width={512}
+        shadow-mapSize-height={512}
+      />
+      <pointLight ref={fillLightRef} color="#8ba09e" intensity={0.85} distance={6.5} decay={2} />
+    </>
+  );
+};

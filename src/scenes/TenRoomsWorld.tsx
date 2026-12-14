@@ -1,0 +1,534 @@
+import React, { useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import * as THREE from 'three';
+import { ROOMS_METADATA } from '../data/roomsData';
+import { useGameStore } from '../store/gameStore';
+import { textureGenerator } from '../systems/TextureGenerator';
+import {
+  BloodDecal,
+  DocumentProp,
+  FlickeringLight,
+  HorrorDoor,
+  HospitalBed,
+  KeyPickup,
+  WallWriting,
+  Wheelchair,
+} from '../components/Interactions/InteractiveProps';
+import { MorgueSetpiece } from './MorgueSetpiece';
+
+/** Key that only materializes after its corresponding room puzzle is solved */
+const GatedKeyPickup: React.FC<{
+  itemId: string;
+  puzzleId: string;
+  position: [number, number, number];
+}> = ({ itemId, puzzleId, position }) => {
+  const solved = useGameStore((s) => s.solvedPuzzles.includes(puzzleId));
+  if (!solved) return null;
+  return <KeyPickup itemId={itemId} position={position} />;
+};
+
+/** Subtle glowing indicator on puzzle mechanisms until solved */
+const PuzzlePedestal: React.FC<{
+  puzzleId: string;
+  position: [number, number, number];
+  color?: string;
+}> = ({ puzzleId, position, color = '#b84228' }) => {
+  const solved = useGameStore((s) => s.solvedPuzzles.includes(puzzleId));
+  return (
+    <group position={position}>
+      <mesh>
+        <boxGeometry args={[0.38, 0.28, 0.32]} />
+        <meshStandardMaterial
+          color={solved ? '#1e3326' : '#261a18'}
+          emissive={solved ? '#288a48' : color}
+          emissiveIntensity={solved ? 0.5 : 0.85}
+          metalness={0.55}
+          roughness={0.5}
+        />
+      </mesh>
+      <pointLight
+        color={solved ? '#44cc77' : color}
+        intensity={solved ? 0.6 : 1.1}
+        distance={3.2}
+      />
+    </group>
+  );
+};
+
+/** Animated self-rocking wooden chair for Room 04: The Nursery */
+const RockingChair: React.FC<{ position: [number, number, number] }> = ({ position }) => {
+  const ref = useRef<THREE.Group>(null);
+  const boost = useGameStore((s) => s.envState.rockingBoost);
+  useFrame(({ clock }) => {
+    if (ref.current) {
+      const speed = boost ? 4.4 : 1.7;
+      const amp = boost ? 0.24 : 0.11;
+      ref.current.rotation.x = Math.sin(clock.getElapsedTime() * speed) * amp;
+    }
+  });
+  return (
+    <group ref={ref} position={position} rotation={[0, 0.45, 0]}>
+      <mesh position={[0, 0.45, 0]}>
+        <boxGeometry args={[0.62, 0.07, 0.56]} />
+        <meshStandardMaterial color="#3b291d" roughness={0.85} />
+      </mesh>
+      <mesh position={[0, 0.88, -0.25]}>
+        <boxGeometry args={[0.6, 0.82, 0.07]} />
+        <meshStandardMaterial color="#3b291d" roughness={0.85} />
+      </mesh>
+      {[-0.26, 0.26].map((rx, i) => (
+        <mesh key={i} position={[rx, 0.14, 0]} rotation={[0, Math.PI / 2, 0]}>
+          <torusGeometry args={[0.45, 0.025, 6, 16, Math.PI * 0.65]} />
+          <meshStandardMaterial color="#2e1f15" roughness={0.9} />
+        </mesh>
+      ))}
+    </group>
+  );
+};
+
+export const TenRoomsWorld: React.FC = () => {
+  const wallTex = useMemo(() => textureGenerator.getHospitalWall(18, 1), []);
+  const floorTex = useMemo(() => textureGenerator.getHospitalFloor(6, 42), []);
+  const ceilTex = useMemo(() => textureGenerator.getCeilingTiles(4, 36), []);
+  const rustTex = useMemo(() => textureGenerator.getBasementRust(6, 2), []);
+
+  const H = 3.9;
+  const roomIds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+
+  return (
+    <group>
+      {/* Continuous 10-Room Floor, Ceiling & Outer Walls (z: +6 down to -138) */}
+      <mesh position={[0, 0, -66]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[11.2, 145]} />
+        <meshStandardMaterial map={floorTex} roughness={0.34} metalness={0.18} />
+      </mesh>
+      <mesh position={[0, H, -66]} rotation={[Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[11.2, 145]} />
+        <meshStandardMaterial map={ceilTex} roughness={0.95} />
+      </mesh>
+
+      {/* Outer West & East Walls */}
+      <mesh position={[-5.5, H / 2, -66]} receiveShadow>
+        <boxGeometry args={[0.3, H, 145]} />
+        <meshStandardMaterial map={wallTex} roughness={0.88} />
+      </mesh>
+      <mesh position={[5.5, H / 2, -66]} receiveShadow>
+        <boxGeometry args={[0.3, H, 145]} />
+        <meshStandardMaterial map={wallTex} roughness={0.88} />
+      </mesh>
+      {/* South Back Wall (z = +6) */}
+      <mesh position={[0, H / 2, 6]}>
+        <boxGeometry args={[11.4, H, 0.3]} />
+        <meshStandardMaterial map={wallTex} roughness={0.88} />
+      </mesh>
+
+      {/* Dividing Walls, Doors & Overhead Constant-Safe Lights for all 10 Rooms */}
+      {roomIds.map((id) => {
+        const m = ROOMS_METADATA[id];
+        const doorZ = id === 10 ? -137.4 : m.zEnd;
+        const midZ = (m.zStart + m.zEnd) / 2;
+        const doorVariant =
+          id === 10 ? 'exit' : id === 6 || id === 7 || id === 9 ? 'steel' : 'wood';
+
+        return (
+          <group key={id}>
+            {/* Dividing Wall Left, Right & Transom */}
+            <mesh position={[-3.2, H / 2, doorZ]}>
+              <boxGeometry args={[4.8, H, 0.3]} />
+              <meshStandardMaterial
+                map={id === 6 || id === 7 ? rustTex : wallTex}
+                roughness={0.88}
+              />
+            </mesh>
+            <mesh position={[3.2, H / 2, doorZ]}>
+              <boxGeometry args={[4.8, H, 0.3]} />
+              <meshStandardMaterial
+                map={id === 6 || id === 7 ? rustTex : wallTex}
+                roughness={0.88}
+              />
+            </mesh>
+            <mesh position={[0, 3.3, doorZ]}>
+              <boxGeometry args={[1.8, 1.2, 0.3]} />
+              <meshStandardMaterial map={wallTex} roughness={0.88} />
+            </mesh>
+
+            <HorrorDoor doorId={m.doorId} position={[0, 0, doorZ]} variant={doorVariant} />
+
+            {/* Darker Atmospheric Room Lights + Subtle Emergency Red Sconces in key rooms */}
+            <FlickeringLight
+              position={[0, H - 0.1, midZ + 2.8]}
+              color={m.accentColor}
+              intensity={1.65}
+              distance={12}
+              flickerSpeed={0.8 + id * 0.12}
+            />
+            <FlickeringLight
+              position={[0, H - 0.1, midZ - 2.8]}
+              color={m.accentColor}
+              intensity={1.45}
+              distance={12}
+              flickerSpeed={1.1 + id * 0.1}
+            />
+            {(id === 1 || id === 5 || id === 6 || id === 10) && (
+              <group position={[5.25, 2.5, doorZ + 1.2]}>
+                <mesh>
+                  <boxGeometry args={[0.14, 0.22, 0.14]} />
+                  <meshStandardMaterial color="#3a0404" emissive="#c41212" emissiveIntensity={2.0} />
+                </mesh>
+                <pointLight color="#a81212" intensity={1.4} distance={6.5} decay={2} />
+              </group>
+            )}
+          </group>
+        );
+      })}
+
+      {/* ==================== ROOM 01: THE RECEPTION (z: +6 to -8) ==================== */}
+      <group>
+        <mesh position={[-2.6, 0.55, 0.5]} castShadow receiveShadow>
+          <boxGeometry args={[3.0, 1.1, 0.85]} />
+          <meshStandardMaterial color="#2c221b" roughness={0.85} />
+        </mesh>
+        {/* Flickering Reception Monitor */}
+        <mesh position={[-2.1, 1.32, 0.45]}>
+          <boxGeometry args={[0.48, 0.38, 0.36]} />
+          <meshStandardMaterial color="#1f2524" roughness={0.7} />
+        </mesh>
+        <mesh position={[-2.1, 1.32, 0.64]}>
+          <planeGeometry args={[0.38, 0.28]} />
+          <meshStandardMaterial color="#10382d" emissive="#2aa882" emissiveIntensity={1.1} />
+        </mesh>
+        {/* Old Rotary Telephone on Reception Desk */}
+        <mesh position={[-3.1, 1.15, 0.55]}>
+          <boxGeometry args={[0.26, 0.14, 0.22]} />
+          <meshStandardMaterial color="#18181a" roughness={0.6} />
+        </mesh>
+        {/* Subtle chalk marking under east edge of desk (Optional Hint R01) */}
+        <mesh position={[-1.25, 0.45, 0.94]}>
+          <planeGeometry args={[0.32, 0.16]} />
+          <meshStandardMaterial color="#6e6a60" roughness={0.95} />
+        </mesh>
+        <DocumentProp position={[3.2, 0.57, 1.8]} rotationY={-0.24} isPhoto />
+        <PuzzlePedestal puzzleId="puzzle_room_01" position={[-3.6, 1.0, 0.5]} />
+        <GatedKeyPickup itemId="key_room_01" puzzleId="puzzle_room_01" position={[-3.6, 1.32, 0.2]} />
+        <Wheelchair position={[3.2, 0, 1.8]} rotationY={-2.1} />
+        <WallWriting text="PATIENT 409" position={[5.3, 1.9, -2.5]} rotation={[0, -Math.PI / 2, 0]} />
+      </group>
+
+      {/* ==================== ROOM 02: THE PATIENT WARD (z: -8 to -22) ==================== */}
+      <group>
+        <HospitalBed position={[-3.6, 0, -11.5]} rotationY={0} />
+        <HospitalBed position={[3.6, 0, -11.5]} rotationY={Math.PI} />
+        <HospitalBed position={[-3.6, 0, -17.5]} rotationY={0} />
+        <HospitalBed position={[3.6, 0, -17.5]} rotationY={Math.PI} />
+        {/* Hanging Hospital Privacy Curtains */}
+        {[-14.5, -14.5].map((cz, i) => (
+          <mesh key={i} position={[i === 0 ? -3.4 : 3.4, 2.0, cz]}>
+            <planeGeometry args={[2.6, 2.8]} />
+            <meshStandardMaterial
+              color="#7a847f"
+              transparent
+              opacity={0.55}
+              side={THREE.DoubleSide}
+              roughness={0.95}
+            />
+          </mesh>
+        ))}
+        {/* Stamped Metal Bed #2 Tag + Scratched Wall Inscription */}
+        <mesh position={[3.4, 0.85, -11.5]}>
+          <boxGeometry args={[0.24, 0.16, 0.03]} />
+          <meshStandardMaterial color="#6e7778" metalness={0.8} roughness={0.35} />
+        </mesh>
+        <WallWriting text="2 -> 4 -> 1" position={[5.28, 1.65, -14.5]} rotation={[0, -Math.PI / 2, 0]} scale={[2.2, 0.85, 1]} />
+        {/* Loose Metal Bed Frame Panel behind Bed 3 (Optional Hint R02) */}
+        <mesh position={[-4.75, 0.55, -17.5]} rotation={[0, 0.2, 0.08]}>
+          <boxGeometry args={[0.06, 0.36, 0.42]} />
+          <meshStandardMaterial color="#3c3a37" metalness={0.65} roughness={0.65} />
+        </mesh>
+        <PuzzlePedestal puzzleId="puzzle_room_02" position={[-3.4, 0.25, -11.5]} />
+        <GatedKeyPickup itemId="key_room_02" puzzleId="puzzle_room_02" position={[-3.2, 0.92, -11.5]} />
+        <BloodDecal position={[0.4, 0.015, -15.2]} scale={1.3} />
+      </group>
+
+      {/* ==================== ROOM 03: THE MIRROR ROOM (z: -22 to -36) ==================== */}
+      <group>
+        {[
+          { pos: [-5.28, 1.75, -26.5], rot: [0, Math.PI / 2, 0], label: 'I' },
+          { pos: [5.28, 1.75, -29.0], rot: [0, -Math.PI / 2, 0], label: 'II' },
+          { pos: [-5.28, 1.75, -31.8], rot: [0, Math.PI / 2, 0], label: 'III' },
+          { pos: [5.28, 1.75, -33.2], rot: [0, -Math.PI / 2, 0], label: 'IV' },
+        ].map((mr, i) => (
+          <group key={i} position={mr.pos as [number, number, number]} rotation={mr.rot as [number, number, number]}>
+            <mesh>
+              <boxGeometry args={[1.65, 2.25, 0.08]} />
+              <meshStandardMaterial color="#1f1a16" roughness={0.8} />
+            </mesh>
+            <mesh position={[0, 0, 0.05]}>
+              <planeGeometry args={[1.45, 2.05]} />
+              <meshStandardMaterial
+                color="#7c9399"
+                metalness={0.94}
+                roughness={0.12}
+                emissive="#1a2c32"
+                emissiveIntensity={0.45}
+              />
+            </mesh>
+          </group>
+        ))}
+        {/* Subtle loose backing behind Mirror III (Optional Hint R03) */}
+        <mesh position={[-5.18, 1.2, -32.6]} rotation={[0, Math.PI / 2, 0.14]}>
+          <boxGeometry args={[0.38, 0.44, 0.05]} />
+          <meshStandardMaterial color="#2a241e" roughness={0.9} />
+        </mesh>
+        <PuzzlePedestal puzzleId="puzzle_room_03" position={[4.8, 1.0, -29.0]} color="#4e8ea8" />
+        <GatedKeyPickup itemId="key_room_03" puzzleId="puzzle_room_03" position={[4.5, 1.35, -29.0]} />
+        <WallWriting text="CRESCENT WATCHES" position={[-5.25, 2.9, -29.0]} rotation={[0, Math.PI / 2, 0]} />
+      </group>
+
+      {/* ==================== ROOM 04: THE NURSERY (z: -36 to -50) ==================== */}
+      <group>
+        <RockingChair position={[-3.2, 0, -45.5]} />
+        {/* Small Children's Cots */}
+        {[-39.8, -46.2].map((cz, i) => (
+          <mesh key={i} position={[3.6, 0.36, cz]}>
+            <boxGeometry args={[1.5, 0.72, 0.85]} />
+            <meshStandardMaterial color="#594f43" roughness={0.9} />
+          </mesh>
+        ))}
+        {/* Toy Blocks */}
+        <mesh position={[-1.2, 0.14, -41.2]}>
+          <boxGeometry args={[0.28, 0.28, 0.28]} />
+          <meshStandardMaterial color="#6e3636" roughness={0.85} />
+        </mesh>
+        <mesh position={[-0.75, 0.14, -41.5]} rotation={[0, 0.5, 0]}>
+          <boxGeometry args={[0.28, 0.28, 0.28]} />
+          <meshStandardMaterial color="#3b5369" roughness={0.85} />
+        </mesh>
+        {/* Framed Children's Crayon Drawings on West Wall */}
+        <mesh position={[-5.3, 1.55, -42.0]} rotation={[0, Math.PI / 2, 0]}>
+          <boxGeometry args={[1.35, 0.72, 0.05]} />
+          <meshStandardMaterial color="#2a231c" roughness={0.88} />
+        </mesh>
+        <mesh position={[-5.26, 1.55, -42.0]} rotation={[0, Math.PI / 2, 0]}>
+          <planeGeometry args={[1.22, 0.58]} />
+          <meshStandardMaterial color="#b9ae98" roughness={0.92} />
+        </mesh>
+        {/* Hidden Toy Box Side Latch by South Cot (Optional Hint R04) */}
+        <mesh position={[3.65, 0.55, -46.2]}>
+          <boxGeometry args={[0.26, 0.18, 0.26]} />
+          <meshStandardMaterial color="#4a3822" metalness={0.35} roughness={0.75} />
+        </mesh>
+        {/* Musical Toy Box */}
+        <PuzzlePedestal puzzleId="puzzle_room_04" position={[2.8, 0.45, -43.0]} color="#b09246" />
+        <GatedKeyPickup itemId="key_room_04" puzzleId="puzzle_room_04" position={[2.8, 0.95, -43.0]} />
+      </group>
+
+      {/* ==================== ROOM 05: THE OPERATING ROOM (z: -50 to -64) ==================== */}
+      <group>
+        {/* Central Stainless Operating Table */}
+        <mesh position={[0, 0.45, -57]}>
+          <cylinderGeometry args={[0.24, 0.34, 0.9, 12]} />
+          <meshStandardMaterial color="#485254" metalness={0.8} roughness={0.35} />
+        </mesh>
+        <mesh position={[0, 0.94, -57]}>
+          <boxGeometry args={[1.05, 0.12, 2.35]} />
+          <meshStandardMaterial color="#727c7e" metalness={0.75} roughness={0.3} />
+        </mesh>
+        <BloodDecal position={[0, 1.01, -57]} scale={0.72} />
+        {/* Glowing Surgical Telemetry / ECG Monitor */}
+        <group position={[0.42, 1.25, -57.0]}>
+          <mesh>
+            <boxGeometry args={[0.44, 0.34, 0.3]} />
+            <meshStandardMaterial color="#232b2a" roughness={0.65} />
+          </mesh>
+          <mesh position={[0, 0.02, 0.16]}>
+            <planeGeometry args={[0.36, 0.24]} />
+            <meshStandardMaterial color="#092c22" emissive="#22b886" emissiveIntensity={1.2} />
+          </mesh>
+        </group>
+        {/* Surgical Lamp Overhead */}
+        <mesh position={[0, 2.85, -57]}>
+          <cylinderGeometry args={[0.52, 0.62, 0.14, 16]} />
+          <meshStandardMaterial color="#3c4648" metalness={0.7} roughness={0.35} />
+        </mesh>
+        {/* Medical Cabinet on West Wall */}
+        <mesh position={[-5.1, 1.25, -57]}>
+          <boxGeometry args={[0.55, 2.2, 1.4]} />
+          <meshStandardMaterial color="#3c4645" metalness={0.55} roughness={0.5} />
+        </mesh>
+        {/* Movable Surgical Equipment Panel on East Wall (Optional Hint R05) */}
+        <mesh position={[5.28, 1.15, -60.5]}>
+          <boxGeometry args={[0.08, 0.68, 0.56]} />
+          <meshStandardMaterial color="#4b5658" metalness={0.75} roughness={0.42} />
+        </mesh>
+        <PuzzlePedestal puzzleId="puzzle_room_05" position={[-4.75, 1.35, -57.0]} color="#3c9484" />
+        <GatedKeyPickup itemId="key_room_05" puzzleId="puzzle_room_05" position={[-4.55, 1.3, -57.0]} />
+      </group>
+
+      {/* ==================== ROOM 06: THE BASEMENT (z: -64 to -78) ==================== */}
+      <group>
+        {/* Exposed Industrial Ceiling & Wall Pipes */}
+        {[-5.15, 5.15].map((px, i) => (
+          <mesh key={i} position={[px, 2.75, -71]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.09, 0.09, 13.5, 10]} />
+            <meshStandardMaterial color="#382920" metalness={0.7} roughness={0.65} />
+          </mesh>
+        ))}
+        {/* Open Ventilation Duct */}
+        <mesh position={[0, 3.65, -71]}>
+          <boxGeometry args={[1.4, 0.45, 2.0]} />
+          <meshStandardMaterial color="#0b0e10" roughness={0.95} />
+        </mesh>
+        {/* High-Voltage Electrical Junction Panel on East Wall */}
+        <mesh position={[5.22, 1.45, -70.0]}>
+          <boxGeometry args={[0.18, 0.72, 0.56]} />
+          <meshStandardMaterial color="#3c4448" metalness={0.65} roughness={0.55} />
+        </mesh>
+        {/* Removable Electrical Conduit Cover (Optional Hint R06) */}
+        <mesh position={[5.24, 0.85, -75.2]} rotation={[0.1, 0, 0]}>
+          <boxGeometry args={[0.14, 0.42, 0.36]} />
+          <meshStandardMaterial color="#4a3525" metalness={0.65} roughness={0.7} />
+        </mesh>
+        <PuzzlePedestal puzzleId="puzzle_room_06" position={[-4.8, 1.4, -71.5]} color="#3c98c4" />
+        <GatedKeyPickup itemId="key_room_06" puzzleId="puzzle_room_06" position={[-4.45, 1.3, -71.5]} />
+      </group>
+
+      {/* ==================== ROOM 07: THE MORGUE (z: -78 to -92) ==================== */}
+      <group>
+        {/* Stainless Autopsy Table */}
+        <mesh position={[0, 0.88, -85]}>
+          <boxGeometry args={[1.05, 0.14, 2.25]} />
+          <meshStandardMaterial color="#6e7c82" metalness={0.82} roughness={0.28} />
+        </mesh>
+        {/* Brushed Steel Engraved Toe-Tag Plate (replaces generic paper!) */}
+        <mesh position={[0.35, 0.96, -85.0]} rotation={[0, 0.22, 0]}>
+          <boxGeometry args={[0.28, 0.02, 0.18]} />
+          <meshStandardMaterial color="#8c9ba1" metalness={0.88} roughness={0.26} />
+        </mesh>
+        {/* Subtle Underside Tray Latch under Autopsy Table (Optional Hint R07) */}
+        <mesh position={[-0.48, 0.76, -85.8]}>
+          <boxGeometry args={[0.18, 0.06, 0.26]} />
+          <meshStandardMaterial color="#4e5c63" metalness={0.8} roughness={0.4} />
+        </mesh>
+        {/* Bank of 6 Refrigerated Stainless Body Drawers along East Wall */}
+        {[0, 1, 2].map((col) =>
+          [0, 1].map((row) => (
+            <mesh
+              key={`${col}-${row}`}
+              position={[5.05 - (col === 1 && row === 0 ? 0.55 : 0), 0.72 + row * 0.95, -83.2 - col * 1.9]}
+            >
+              <boxGeometry args={[0.75, 0.78, 1.55]} />
+              <meshStandardMaterial color="#4e5c63" metalness={0.75} roughness={0.35} />
+            </mesh>
+          ))
+        )}
+        <PuzzlePedestal puzzleId="puzzle_room_07" position={[4.55, 1.35, -85.5]} color="#4e8eb0" />
+        <GatedKeyPickup itemId="key_room_07" puzzleId="puzzle_room_07" position={[4.35, 1.3, -85.5]} />
+        {/* Room 07 Exclusive Morgue Tables, Motionless Bodies & One-Time Standing Body Setpiece */}
+        <MorgueSetpiece />
+      </group>
+
+      {/* ==================== ROOM 08: THE CHAPEL (z: -92 to -106) ==================== */}
+      <group>
+        {/* Wooden Chapel Pews */}
+        {[-95.5, -98.0, -100.2].map((pz, i) => (
+          <group key={i}>
+            <mesh position={[-3.1, 0.45, pz]}>
+              <boxGeometry args={[2.8, 0.55, 0.62]} />
+              <meshStandardMaterial color="#2f2017" roughness={0.9} />
+            </mesh>
+            <mesh position={[3.1, 0.45, pz]}>
+              <boxGeometry args={[2.8, 0.55, 0.62]} />
+              <meshStandardMaterial color="#2f2017" roughness={0.9} />
+            </mesh>
+          </group>
+        ))}
+        {/* Carved Limestone Tablet on West Pew */}
+        <mesh position={[-3.2, 0.82, -97.5]} rotation={[-0.18, 0.12, 0]}>
+          <boxGeometry args={[0.42, 0.08, 0.34]} />
+          <meshStandardMaterial color="#69635b" roughness={0.92} />
+        </mesh>
+        {/* Cracked Stone Altar + Warm Candles + Hidden Back-of-Altar Inscription */}
+        <mesh position={[0, 0.55, -102.5]}>
+          <boxGeometry args={[2.6, 1.1, 0.88]} />
+          <meshStandardMaterial color="#4a4642" roughness={0.92} />
+        </mesh>
+        <mesh position={[0, 0.85, -102.98]}>
+          <planeGeometry args={[0.9, 0.32]} />
+          <meshStandardMaterial color="#6b5e50" roughness={0.95} />
+        </mesh>
+        {[-0.8, 0.8].map((cx, i) => (
+          <group key={i} position={[cx, 1.24, -102.5]}>
+            <mesh>
+              <cylinderGeometry args={[0.04, 0.045, 0.26, 8]} />
+              <meshStandardMaterial color="#d8cfb8" roughness={0.85} />
+            </mesh>
+            <pointLight position={[0, 0.2, 0]} color="#ffb266" intensity={1.4} distance={5} />
+          </group>
+        ))}
+        <PuzzlePedestal puzzleId="puzzle_room_08" position={[0, 1.24, -102.5]} color="#c48a42" />
+        <GatedKeyPickup itemId="key_room_08" puzzleId="puzzle_room_08" position={[0, 1.48, -102.1]} />
+      </group>
+
+      {/* ==================== ROOM 09: THE ARCHIVE (z: -106 to -120) ==================== */}
+      <group>
+        {/* Towering Filing Cabinet & Shelf Rows */}
+        {[
+          [-3.4, -110.5],
+          [3.4, -110.5],
+          [-3.4, -115.5],
+          [3.4, -115.5],
+        ].map(([sx, sz], i) => (
+          <mesh key={i} position={[sx, 1.35, sz]}>
+            <boxGeometry args={[2.2, 2.7, 0.68]} />
+            <meshStandardMaterial color="#2f2a22" roughness={0.88} metalness={0.25} />
+          </mesh>
+        ))}
+        {/* Vintage Reel-to-Reel Tape Player on Front-West Shelf */}
+        <group position={[-3.4, 1.15, -109.7]}>
+          <mesh>
+            <boxGeometry args={[0.52, 0.28, 0.36]} />
+            <meshStandardMaterial color="#252422" metalness={0.45} roughness={0.65} />
+          </mesh>
+          <mesh position={[-0.12, 0.16, 0]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.09, 0.09, 0.03, 14]} />
+            <meshStandardMaterial color="#6e685e" metalness={0.7} roughness={0.35} />
+          </mesh>
+          <mesh position={[0.12, 0.16, 0]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.09, 0.09, 0.03, 14]} />
+            <meshStandardMaterial color="#6e685e" metalness={0.7} roughness={0.35} />
+          </mesh>
+        </group>
+        {/* Concealed Compartment Behind Rear-West Cabinet (Optional Hint R09) */}
+        <mesh position={[-4.85, 1.0, -116.3]}>
+          <boxGeometry args={[0.24, 0.34, 0.24]} />
+          <meshStandardMaterial color="#42392b" metalness={0.4} roughness={0.75} />
+        </mesh>
+        <PuzzlePedestal puzzleId="puzzle_room_09" position={[3.4, 1.15, -115.0]} color="#b09658" />
+        <GatedKeyPickup itemId="key_room_09" puzzleId="puzzle_room_09" position={[3.4, 1.42, -114.7]} />
+      </group>
+
+      {/* ==================== ROOM 10: THE FINAL CORRIDOR (z: -120 to -138) ==================== */}
+      <group>
+        <WallWriting text="409 • 1974 • ELENA" position={[-5.25, 2.0, -128.0]} rotation={[0, Math.PI / 2, 0]} scale={[3.4, 1.1, 1]} />
+        <WallWriting text="IT FOLLOWS YOU" position={[5.25, 2.0, -131.5]} rotation={[0, -Math.PI / 2, 0]} scale={[3.4, 1.1, 1]} />
+        {[-123, -127, -131, -135].map((bz, i) => (
+          <BloodDecal key={i} position={[i % 2 === 0 ? -0.4 : 0.4, 0.015, bz]} scale={1.3} />
+        ))}
+        {/* Engraved Brass Testament Plaque on West Wall */}
+        <mesh position={[-5.28, 1.55, -128.0]} rotation={[0, Math.PI / 2, 0]}>
+          <boxGeometry args={[0.92, 0.48, 0.05]} />
+          <meshStandardMaterial color="#8a7240" metalness={0.82} roughness={0.36} />
+        </mesh>
+        {/* Secret Recessed Wall Panel on East Wall (Optional Hint R10) */}
+        <mesh position={[5.28, 0.95, -124.2]}>
+          <boxGeometry args={[0.08, 0.46, 0.46]} />
+          <meshStandardMaterial color="#382222" metalness={0.6} roughness={0.6} />
+        </mesh>
+        <PuzzlePedestal puzzleId="puzzle_room_10" position={[3.6, 1.2, -133.5]} color="#cc2222" />
+        <GatedKeyPickup itemId="key_room_10" puzzleId="puzzle_room_10" position={[3.35, 1.5, -133.5]} />
+        {/* Cold Moonlight beyond the Final Exit Door */}
+        <pointLight position={[0, 2.2, -138.6]} color="#a6cde0" intensity={3.4} distance={10} />
+      </group>
+    </group>
+  );
+};

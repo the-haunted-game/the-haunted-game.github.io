@@ -1,0 +1,1024 @@
+import { Howler } from 'howler';
+import { MusicIntensityLevel } from '../types/horror';
+
+export type JumpScareAudioVariant =
+  | 'door_slam'
+  | 'ear_whisper'
+  | 'radio_burst'
+  | 'ceiling_crash'
+  | 'metal_impact'
+  | 'glass_shatter'
+  | 'telephone_static'
+  | 'deep_stinger'
+  | 'final_impact';
+
+/**
+ * Professional Multi-Channel Spatial Psychological Horror Audio Engine:
+ * - Separate Master, Music, Environmental, and Jump-Scare channels + Spatial Audio toggle
+ * - Procedural Convolution Reverb for realistic abandoned hospital hall acoustics
+ * - Master DynamicsCompressor prevents clipping/distortion
+ * - 5-Level Dynamic Horror Music System (Exploration -> Suspicion -> Investigation -> Danger -> Scare)
+ * - Interruptible spatial sequences (footsteps behind / ear breathing stop the instant player turns!)
+ * - 10 unique room soundscapes
+ */
+class AudioSystemImpl {
+  private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
+  private musicGain: GainNode | null = null;
+  private envGain: GainNode | null = null;
+  private scareGain: GainNode | null = null;
+  private reverbNode: ConvolverNode | null = null;
+  private reverbSend: GainNode | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
+
+  private ambientNodes: AudioNode[] = [];
+  private droneGain: GainNode | null = null;
+  private tensionGain: GainNode | null = null;
+  private ambientRunning = false;
+  private initialized = false;
+
+  private masterVol = 0.85;
+  private musicVol = 0.65;
+  private envVol = 0.85;
+  private scareVol = 0.9;
+  private spatialEnabled = true;
+  private muted = false;
+
+  // Interruptible sequence timers (stopped instantly when player turns around!)
+  private interruptTimers: ReturnType<typeof setTimeout>[] = [];
+  private interruptNodes: AudioNode[] = [];
+
+  public unlock(): boolean {
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!this.ctx) {
+        this.ctx = new AudioCtx();
+        this.masterGain = this.ctx.createGain();
+        this.musicGain = this.ctx.createGain();
+        this.envGain = this.ctx.createGain();
+        this.scareGain = this.ctx.createGain();
+
+        const compressor = this.ctx.createDynamicsCompressor();
+        compressor.threshold.setValueAtTime(-14, this.ctx.currentTime);
+        compressor.knee.setValueAtTime(18, this.ctx.currentTime);
+        compressor.ratio.setValueAtTime(6, this.ctx.currentTime);
+        compressor.attack.setValueAtTime(0.005, this.ctx.currentTime);
+        compressor.release.setValueAtTime(0.22, this.ctx.currentTime);
+
+        // Procedural dark hospital corridor impulse reverb
+        this.reverbNode = this.ctx.createConvolver();
+        this.reverbNode.buffer = this.createReverbImpulse(2.2, 2.8);
+        this.reverbSend = this.ctx.createGain();
+        this.reverbSend.gain.setValueAtTime(0.28, this.ctx.currentTime);
+
+        this.musicGain.connect(this.masterGain);
+        this.envGain.connect(this.masterGain);
+        this.envGain.connect(this.reverbSend);
+        this.scareGain.connect(this.masterGain);
+        this.scareGain.connect(this.reverbSend);
+        this.reverbSend.connect(this.reverbNode);
+        this.reverbNode.connect(this.masterGain);
+
+        this.masterGain.connect(compressor);
+        compressor.connect(this.ctx.destination);
+
+        this.createNoiseBuffer();
+        this.applyVolumes();
+      }
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume();
+      }
+      Howler.mute(this.muted);
+      Howler.volume(this.masterVol);
+      this.initialized = true;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  public isReady(): boolean {
+    return this.initialized && this.ctx !== null;
+  }
+
+  private createReverbImpulse(durationSec: number, decay: number): AudioBuffer {
+    const ctx = this.ctx!;
+    const length = Math.floor(ctx.sampleRate * durationSec);
+    const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = impulse.getChannelData(ch);
+      for (let i = 0; i < length; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, decay);
+      }
+    }
+    return impulse;
+  }
+
+  private createNoiseBuffer() {
+    if (!this.ctx) return;
+    const length = this.ctx.sampleRate * 3;
+    const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    this.noiseBuffer = buffer;
+  }
+
+  public setAudioConfig(cfg: {
+    masterVolume: number;
+    musicVolume: number;
+    envVolume: number;
+    scareVolume: number;
+    spatialAudio: boolean;
+    muted: boolean;
+  }) {
+    this.masterVol = cfg.masterVolume;
+    this.musicVol = cfg.musicVolume;
+    this.envVol = cfg.envVolume;
+    this.scareVol = cfg.scareVolume;
+    this.spatialEnabled = cfg.spatialAudio;
+    this.muted = cfg.muted;
+    Howler.mute(cfg.muted);
+    Howler.volume(cfg.masterVolume);
+    this.applyVolumes();
+  }
+
+  private applyVolumes() {
+    if (!this.ctx || !this.masterGain || !this.musicGain || !this.envGain || !this.scareGain) return;
+    const now = this.ctx.currentTime;
+    this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.masterVol, now, 0.05);
+    this.musicGain.gain.setTargetAtTime(this.musicVol, now, 0.12);
+    this.envGain.gain.setTargetAtTime(this.envVol, now, 0.08);
+    this.scareGain.gain.setTargetAtTime(this.scareVol, now, 0.05);
+  }
+
+  public updateListener(
+    pos: [number, number, number],
+    forward: [number, number, number],
+    up: [number, number, number] = [0, 1, 0]
+  ) {
+    if (!this.ctx) return;
+    const listener = this.ctx.listener;
+    const now = this.ctx.currentTime;
+    if (listener.positionX) {
+      listener.positionX.setTargetAtTime(pos[0], now, 0.03);
+      listener.positionY.setTargetAtTime(pos[1], now, 0.03);
+      listener.positionZ.setTargetAtTime(pos[2], now, 0.03);
+      listener.forwardX.setTargetAtTime(forward[0], now, 0.03);
+      listener.forwardY.setTargetAtTime(forward[1], now, 0.03);
+      listener.forwardZ.setTargetAtTime(forward[2], now, 0.03);
+      listener.upX.setTargetAtTime(up[0], now, 0.03);
+      listener.upY.setTargetAtTime(up[1], now, 0.03);
+      listener.upZ.setTargetAtTime(up[2], now, 0.03);
+    }
+  }
+
+  private routeDestination(
+    bus: 'env' | 'scare',
+    position?: [number, number, number]
+  ): AudioNode {
+    if (!this.ctx || !this.envGain || !this.scareGain) throw new Error('AudioContext not ready');
+    const targetBus = bus === 'scare' ? this.scareGain : this.envGain;
+    if (!position || !this.spatialEnabled) return targetBus;
+
+    const panner = this.ctx.createPanner();
+    panner.panningModel = 'HRTF';
+    panner.distanceModel = 'inverse';
+    panner.refDistance = 1.4;
+    panner.maxDistance = 30;
+    panner.rolloffFactor = 1.35;
+    panner.positionX.setValueAtTime(position[0], this.ctx.currentTime);
+    panner.positionY.setValueAtTime(position[1], this.ctx.currentTime);
+    panner.positionZ.setValueAtTime(position[2], this.ctx.currentTime);
+    panner.connect(targetBus);
+    return panner;
+  }
+
+  /** Starts 5-level dynamic horror background music engine */
+  public startAmbient() {
+    if (!this.ctx || !this.musicGain || this.ambientRunning) return;
+    this.ambientRunning = true;
+    const now = this.ctx.currentTime;
+
+    // Layer 1: Deep cinematic sub-drone (always subtle in exploration)
+    this.droneGain = this.ctx.createGain();
+    this.droneGain.gain.setValueAtTime(0.001, now);
+    this.droneGain.gain.exponentialRampToValueAtTime(0.16, now + 3.0);
+    this.droneGain.connect(this.musicGain);
+
+    [34, 51.3].forEach((f, idx) => {
+      if (!this.ctx || !this.droneGain) return;
+      const osc = this.ctx.createOscillator();
+      osc.type = idx === 0 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(f, now);
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(95, now);
+      osc.connect(lp);
+      lp.connect(this.droneGain);
+      osc.start(now);
+      this.ambientNodes.push(osc, lp);
+    });
+
+    // Layer 2: Unsettling dissonant strings/rumble (scales up at Music Intensity Levels 3-4)
+    this.tensionGain = this.ctx.createGain();
+    this.tensionGain.gain.setValueAtTime(0.001, now);
+    this.tensionGain.connect(this.musicGain);
+
+    [73.42, 77.78].forEach((f) => {
+      if (!this.ctx || !this.tensionGain) return;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f, now);
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(220, now);
+      osc.connect(lp);
+      lp.connect(this.tensionGain);
+      osc.start(now);
+      this.ambientNodes.push(osc, lp);
+    });
+
+    this.ambientNodes.push(this.droneGain, this.tensionGain);
+  }
+
+  /** Smoothly crossfades music layers according to Dynamic Music Intensity Level 1–5 */
+  public setMusicIntensity(level: MusicIntensityLevel) {
+    if (!this.ctx || !this.droneGain || !this.tensionGain) return;
+    const now = this.ctx.currentTime;
+    const droneLevels: Record<MusicIntensityLevel, number> = {
+      1: 0.14,
+      2: 0.2,
+      3: 0.24,
+      4: 0.3,
+      5: 0.02, // Strategic silence drop during Level 5 scare!
+    };
+    const tensionLevels: Record<MusicIntensityLevel, number> = {
+      1: 0.005,
+      2: 0.03,
+      3: 0.075,
+      4: 0.13,
+      5: 0.002,
+    };
+    this.droneGain.gain.setTargetAtTime(droneLevels[level], now, 0.5);
+    this.tensionGain.gain.setTargetAtTime(tensionLevels[level], now, 0.5);
+  }
+
+  public stopAmbient() {
+    this.stopInterruptibleAudio();
+    this.ambientNodes.forEach((n) => {
+      try {
+        if ('stop' in n && typeof (n as OscillatorNode).stop === 'function') {
+          (n as OscillatorNode).stop();
+        }
+        n.disconnect();
+      } catch {
+        // ignore
+      }
+    });
+    this.ambientNodes = [];
+    this.droneGain = null;
+    this.tensionGain = null;
+    this.ambientRunning = false;
+  }
+
+  /** Strategic complete silence before a scare, then gradual return */
+  public silenceForTension(durationMs: number) {
+    if (!this.ctx || !this.musicGain || !this.envGain) return;
+    const now = this.ctx.currentTime;
+    this.musicGain.gain.setTargetAtTime(0.0005, now, 0.12);
+    this.envGain.gain.setTargetAtTime(0.04, now, 0.12);
+    setTimeout(() => {
+      if (this.ctx && this.musicGain && this.envGain) {
+        this.musicGain.gain.setTargetAtTime(this.musicVol, this.ctx.currentTime, 1.2);
+        this.envGain.gain.setTargetAtTime(this.envVol, this.ctx.currentTime, 0.9);
+      }
+    }, durationMs);
+  }
+
+  /** Stops any currently playing approaching footsteps / ear breathing (when player turns around!) */
+  public stopInterruptibleAudio() {
+    this.interruptTimers.forEach((t) => clearTimeout(t));
+    this.interruptTimers = [];
+    this.interruptNodes.forEach((n) => {
+      try {
+        if ('stop' in n && typeof (n as OscillatorNode).stop === 'function') {
+          (n as OscillatorNode).stop();
+        }
+        n.disconnect();
+      } catch {
+        // ignore
+      }
+    });
+    this.interruptNodes = [];
+  }
+
+  /** Approaching footsteps behind player — stops immediately if player turns around! */
+  public startApproachingFootsteps(
+    startPos: [number, number, number],
+    playerPos: [number, number, number],
+    steps = 6,
+    fast = false,
+    aboveCeiling = false
+  ) {
+    if (!this.ctx || !this.noiseBuffer) return;
+    this.stopInterruptibleAudio();
+    const interval = fast ? 220 : 460;
+
+    for (let i = 0; i < steps; i++) {
+      const t = setTimeout(() => {
+        if (!this.ctx || !this.noiseBuffer) return;
+        const frac = (i + 1) / steps;
+        const sx = startPos[0] + (playerPos[0] - startPos[0]) * frac * 0.8;
+        const sz = startPos[2] + (playerPos[2] - startPos[2]) * frac * 0.8;
+        const sy = aboveCeiling ? 3.8 : 0.12;
+        const dest = this.routeDestination('scare', [sx, sy, sz]);
+
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        const lp = this.ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(aboveCeiling ? 240 : 480, this.ctx.currentTime);
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.16 + frac * 0.42, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.14);
+
+        src.connect(lp);
+        lp.connect(gain);
+        gain.connect(dest);
+        src.start(this.ctx.currentTime, Math.random(), 0.16);
+        this.interruptNodes.push(src);
+      }, i * interval);
+      this.interruptTimers.push(t);
+    }
+  }
+
+  /** Extremely close raspy breathing right behind player's ear — stops when they turn around! */
+  public startEarBreathing(earPos: [number, number, number]) {
+    if (!this.ctx || !this.noiseBuffer) return;
+    this.stopInterruptibleAudio();
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('scare', earPos);
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.loop = true;
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(720, now);
+    bp.Q.setValueAtTime(3.2, now);
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.28, now + 0.65);
+    g.gain.linearRampToValueAtTime(0.04, now + 1.3);
+    g.gain.linearRampToValueAtTime(0.36, now + 1.95);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 3.1);
+
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(dest);
+    src.start(now);
+    src.stop(now + 3.2);
+    this.interruptNodes.push(src, g);
+  }
+
+  /** Slow dissonant Silent Hill-style piano note */
+  public playDissonantPianoNote() {
+    if (!this.ctx || !this.musicGain) return;
+    const now = this.ctx.currentTime;
+    const notes = [220, 233.08, 277.18, 311.13, 466.16];
+    const freq = notes[Math.floor(Math.random() * notes.length)];
+
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, now);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.14, now + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0008, now + 3.2);
+
+    osc.connect(g);
+    g.connect(this.musicGain);
+    if (this.reverbSend) g.connect(this.reverbSend);
+    osc.start(now);
+    osc.stop(now + 3.3);
+  }
+
+  public playBreathing(position?: [number, number, number]) {
+    if (!this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('env', position);
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.loop = true;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(650, now);
+    filter.Q.setValueAtTime(2.8, now);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.18, now + 0.7);
+    gain.gain.linearRampToValueAtTime(0.03, now + 1.4);
+    gain.gain.linearRampToValueAtTime(0.22, now + 2.0);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 3.1);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(dest);
+    src.start(now);
+    src.stop(now + 3.2);
+  }
+
+  public playHeavyDoorOpen() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('env');
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(92, now);
+    osc.frequency.exponentialRampToValueAtTime(148, now + 0.9);
+    osc.frequency.exponentialRampToValueAtTime(58, now + 2.1);
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(420, now);
+    bp.Q.setValueAtTime(9, now);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.32, now + 0.25);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 2.2);
+    osc.connect(bp);
+    bp.connect(gain);
+    gain.connect(dest);
+    osc.start(now);
+    osc.stop(now + 2.3);
+  }
+
+  public playDoorCreak(position?: [number, number, number]) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('env', position);
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(180 + Math.random() * 60, now);
+    osc.frequency.linearRampToValueAtTime(340, now + 0.45);
+    osc.frequency.linearRampToValueAtTime(140, now + 1.15);
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(700, now);
+    filter.Q.setValueAtTime(11, now);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.22, now + 0.12);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(dest);
+    osc.start(now);
+    osc.stop(now + 1.25);
+  }
+
+  public playFootstep(running = false, wet = false) {
+    if (!this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('env');
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = wet ? 'bandpass' : 'lowpass';
+    filter.frequency.setValueAtTime(wet ? 1100 + Math.random() * 400 : 320 + Math.random() * 140, now);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(running ? 0.2 : 0.11, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + (wet ? 0.12 : 0.08));
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(dest);
+    src.start(now, Math.random() * 1.5, 0.14);
+  }
+
+  public playFlashlightClick() {
+    if (!this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('env');
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(2200, now);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.24, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+    src.connect(hp);
+    hp.connect(gain);
+    gain.connect(dest);
+    src.start(now, 0, 0.04);
+  }
+
+  public playPickup() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('env');
+    [1240, 1680, 2120].forEach((freq, i) => {
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now + i * 0.055);
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.14, now + i * 0.055);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.055 + 0.22);
+      osc.connect(gain);
+      gain.connect(dest);
+      osc.start(now + i * 0.055);
+      osc.stop(now + i * 0.055 + 0.24);
+    });
+  }
+
+  public playSpatialWhisper(position: [number, number, number], bus: 'env' | 'scare' = 'env') {
+    if (!this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination(bus, position);
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.loop = true;
+    const f1 = this.ctx.createBiquadFilter();
+    f1.type = 'bandpass';
+    f1.frequency.setValueAtTime(1400, now);
+    f1.frequency.linearRampToValueAtTime(2300, now + 0.45);
+    f1.frequency.linearRampToValueAtTime(950, now + 1.1);
+    f1.frequency.linearRampToValueAtTime(1850, now + 1.8);
+    f1.Q.setValueAtTime(6.8, now);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(bus === 'scare' ? 0.45 : 0.26, now + 0.25);
+    gain.gain.linearRampToValueAtTime(0.1, now + 0.9);
+    gain.gain.linearRampToValueAtTime(bus === 'scare' ? 0.5 : 0.3, now + 1.3);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 2.2);
+    src.connect(f1);
+    f1.connect(gain);
+    gain.connect(dest);
+    src.start(now);
+    src.stop(now + 2.3);
+  }
+
+  public playKnocking(position: [number, number, number]) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('env', position);
+    [0, 0.34, 0.7].forEach((offset, idx) => {
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(155 - idx * 8, now + offset);
+      osc.frequency.exponentialRampToValueAtTime(52, now + offset + 0.11);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.42, now + offset);
+      g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.14);
+      osc.connect(g);
+      g.connect(dest);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.16);
+    });
+  }
+
+  public playMetalImpact(position?: [number, number, number], bus: 'env' | 'scare' = 'env') {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination(bus, position);
+    [165, 298, 492, 812].forEach((freq) => {
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(freq, now);
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(bus === 'scare' ? 0.22 : 0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.0005, now + 1.1);
+      osc.connect(gain);
+      gain.connect(dest);
+      osc.start(now);
+      osc.stop(now + 1.15);
+    });
+  }
+
+  public playGlassCrack(position?: [number, number, number], bus: 'env' | 'scare' = 'env') {
+    if (!this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination(bus, position);
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(2400, now);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(bus === 'scare' ? 0.55 : 0.3, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+    src.connect(hp);
+    hp.connect(g);
+    g.connect(dest);
+    src.start(now, 0, 0.45);
+  }
+
+  public playTelephoneRing(position: [number, number, number]) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('env', position);
+    [0, 0.9].forEach((offset) => {
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1180, now + offset);
+      const lfo = this.ctx.createOscillator();
+      lfo.frequency.setValueAtTime(20, now + offset);
+      const lg = this.ctx.createGain();
+      lg.gain.setValueAtTime(180, now + offset);
+      lfo.connect(lg);
+      lg.connect(osc.frequency);
+
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.18, now + offset);
+      g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.65);
+
+      osc.connect(g);
+      g.connect(dest);
+      osc.start(now + offset);
+      lfo.start(now + offset);
+      osc.stop(now + offset + 0.7);
+      lfo.stop(now + offset + 0.7);
+    });
+  }
+
+  public playMusicBox(position: [number, number, number]) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('env', position);
+    const notes = [659.25, 622.25, 659.25, 493.88, 587.33, 523.25];
+    notes.forEach((f, idx) => {
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f * (1 - idx * 0.004), now + idx * 0.44);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, now + idx * 0.44);
+      g.gain.linearRampToValueAtTime(0.16, now + idx * 0.44 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.44 + 0.55);
+      osc.connect(g);
+      g.connect(dest);
+      osc.start(now + idx * 0.44);
+      osc.stop(now + idx * 0.44 + 0.6);
+    });
+  }
+
+  public playHospitalMachinery(position: [number, number, number]) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('env', position);
+    [0, 0.95, 1.9].forEach((offset) => {
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(980, now + offset);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, now + offset);
+      g.gain.linearRampToValueAtTime(0.14, now + offset + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.14);
+      osc.connect(g);
+      g.connect(dest);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.16);
+    });
+  }
+
+  public playWaterDrip(position: [number, number, number]) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('env', position);
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1150, now);
+    osc.frequency.exponentialRampToValueAtTime(420, now + 0.09);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.24, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    osc.connect(g);
+    g.connect(dest);
+    osc.start(now);
+    osc.stop(now + 0.12);
+  }
+
+  public playChapelChant(position: [number, number, number]) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('env', position);
+    [146.83, 174.61, 220].forEach((f) => {
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f, now);
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(460, now);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.09, now + 0.8);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 2.8);
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(dest);
+      osc.start(now);
+      osc.stop(now + 2.9);
+    });
+  }
+
+  public playRadioTransmission(position: [number, number, number], bus: 'env' | 'scare' = 'env') {
+    if (!this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination(bus, position);
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1600, now);
+    bp.frequency.linearRampToValueAtTime(850, now + 0.8);
+    bp.frequency.linearRampToValueAtTime(2200, now + 1.5);
+    bp.Q.setValueAtTime(7.5, now);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(bus === 'scare' ? 0.42 : 0.22, now + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 1.65);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(dest);
+    src.start(now, 0, 1.7);
+  }
+
+  public playWallScratch(position: [number, number, number]) {
+    if (!this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('env', position);
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(2600, now);
+    bp.frequency.exponentialRampToValueAtTime(1050, now + 0.75);
+    bp.Q.setValueAtTime(14, now);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.28, now + 0.1);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(dest);
+    src.start(now, 0, 0.9);
+  }
+
+  /** Realistic fabric/sheet rustle for Room 07 morgue sequence */
+  public playClothRustle(position: [number, number, number]) {
+    if (!this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('scare', position);
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1250, now);
+    bp.frequency.linearRampToValueAtTime(680, now + 0.75);
+    bp.Q.setValueAtTime(2.2, now);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.32, now + 0.18);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(dest);
+    src.start(now, 0, 0.9);
+  }
+
+  /** Subtle low-frequency morgue warning rumble when player nears the examination table */
+  public playMorgueRumble(position: [number, number, number]) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('scare', position);
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(42, now);
+    osc.frequency.linearRampToValueAtTime(34, now + 1.0);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.38, now + 0.35);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 1.05);
+    osc.connect(g);
+    g.connect(dest);
+    osc.start(now);
+    osc.stop(now + 1.1);
+  }
+
+  /** Heavy dull body-impact thud + stainless table ring when corpse falls backward */
+  public playBodyTableImpact(position: [number, number, number]) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('scare', position);
+    const thud = this.ctx.createOscillator();
+    thud.type = 'sine';
+    thud.frequency.setValueAtTime(95, now);
+    thud.frequency.exponentialRampToValueAtTime(28, now + 0.32);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.85, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    thud.connect(g);
+    g.connect(dest);
+    thud.start(now);
+    thud.stop(now + 0.42);
+    this.playMetalImpact(position, 'scare');
+  }
+
+  /** Deep cinematic impact + horror string sting + disturbing guttural breath when corpse sits up */
+  public playMorgueStandImpact(position: [number, number, number]) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('scare', position);
+
+    // Deep sub-bass cinematic impact
+    const sub = this.ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(118, now);
+    sub.frequency.exponentialRampToValueAtTime(26, now + 0.9);
+    const sg = this.ctx.createGain();
+    sg.gain.setValueAtTime(0.92, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 1.1);
+    sub.connect(sg);
+    sg.connect(dest);
+    sub.start(now);
+    sub.stop(now + 1.15);
+
+    // Brief dissonant horror string sting synchronized with sitting upright
+    [138.59, 146.83, 207.65, 293.66].forEach((f) => {
+      if (!this.ctx) return;
+      const st = this.ctx.createOscillator();
+      st.type = 'sawtooth';
+      st.frequency.setValueAtTime(f, now);
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(920, now);
+      const stg = this.ctx.createGain();
+      stg.gain.setValueAtTime(0.001, now);
+      stg.gain.linearRampToValueAtTime(0.18, now + 0.04);
+      stg.gain.exponentialRampToValueAtTime(0.001, now + 1.35);
+      st.connect(lp);
+      lp.connect(stg);
+      stg.connect(dest);
+      st.start(now);
+      st.stop(now + 1.4);
+    });
+
+    // Disturbing low guttural throat breath
+    const throat = this.ctx.createOscillator();
+    throat.type = 'sawtooth';
+    throat.frequency.setValueAtTime(60, now + 0.12);
+    throat.frequency.linearRampToValueAtTime(46, now + 1.45);
+    const lfo = this.ctx.createOscillator();
+    lfo.frequency.setValueAtTime(17, now);
+    const lg = this.ctx.createGain();
+    lg.gain.setValueAtTime(0.22, now);
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(460, now);
+    bp.Q.setValueAtTime(4.0, now);
+    const tg = this.ctx.createGain();
+    tg.gain.setValueAtTime(0.001, now);
+    tg.gain.linearRampToValueAtTime(0.28, now + 0.18);
+    lfo.connect(lg);
+    lg.connect(tg.gain);
+    tg.gain.exponentialRampToValueAtTime(0.001, now + 1.5);
+
+    throat.connect(bp);
+    bp.connect(tg);
+    tg.connect(dest);
+    throat.start(now + 0.12);
+    lfo.start(now + 0.12);
+    throat.stop(now + 1.55);
+    lfo.stop(now + 1.55);
+  }
+
+  public playHeartbeat(intensity = 0.42) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('scare');
+    [0, 0.22].forEach((offset, idx) => {
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(idx === 0 ? 64 : 52, now + offset);
+      osc.frequency.exponentialRampToValueAtTime(28, now + offset + 0.14);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(idx === 0 ? intensity : intensity * 0.65, now + offset);
+      g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.18);
+      osc.connect(g);
+      g.connect(dest);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.2);
+    });
+  }
+
+  /** Plays unique room-specific environmental soundscape cues for all 10 rooms */
+  public playRoomAmbientCue(roomId: number, position: [number, number, number]) {
+    if (!this.ctx) return;
+    switch (roomId) {
+      case 1:
+        Math.random() > 0.5
+          ? this.playTelephoneRing(position)
+          : this.playRadioTransmission(position);
+        break;
+      case 2:
+        Math.random() > 0.5
+          ? this.playHospitalMachinery(position)
+          : this.playBreathing(position);
+        break;
+      case 3:
+        Math.random() > 0.5 ? this.playGlassCrack(position) : this.playKnocking(position);
+        break;
+      case 4:
+        this.playMusicBox(position);
+        break;
+      case 5:
+        Math.random() > 0.5
+          ? this.playHospitalMachinery(position)
+          : this.playMetalImpact(position);
+        break;
+      case 6:
+        Math.random() > 0.5 ? this.playWaterDrip(position) : this.playWallScratch(position);
+        break;
+      case 7:
+        Math.random() > 0.5 ? this.playMetalImpact(position) : this.playBreathing(position);
+        break;
+      case 8:
+        this.playChapelChant(position);
+        break;
+      case 9:
+        Math.random() > 0.5
+          ? this.playRadioTransmission(position)
+          : this.playDoorCreak(position);
+        break;
+      case 10:
+      default:
+        this.playDissonantPianoNote();
+        this.playSpatialWhisper(position);
+        break;
+    }
+  }
+
+  /** Psychological Audio Jump-Scare Impacts (professional cinematic acoustics, NO cartoon screams!) */
+  public playAudioScareImpact(variant: JumpScareAudioVariant, position?: [number, number, number]) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('scare', position);
+
+    if (variant === 'door_slam' || variant === 'ceiling_crash' || variant === 'final_impact') {
+      // Heavy cinematic low-end slam + metallic room reverb rattle
+      const sub = this.ctx.createOscillator();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(115, now);
+      sub.frequency.exponentialRampToValueAtTime(24, now + 0.55);
+      const sg = this.ctx.createGain();
+      sg.gain.setValueAtTime(0.82, now);
+      sg.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
+      sub.connect(sg);
+      sg.connect(dest);
+      sub.start(now);
+      sub.stop(now + 0.75);
+      this.playMetalImpact(position, 'scare');
+    } else if (variant === 'ear_whisper') {
+      this.playSpatialWhisper(position ?? [0.6, 1.65, 0], 'scare');
+    } else if (variant === 'radio_burst' || variant === 'telephone_static') {
+      this.playRadioTransmission(position ?? [0, 1.5, -1], 'scare');
+    } else if (variant === 'glass_shatter') {
+      this.playGlassCrack(position, 'scare');
+    } else if (variant === 'metal_impact') {
+      this.playMetalImpact(position, 'scare');
+    } else {
+      // Deep atmospheric dissonant string/sub stinger
+      [65.4, 69.3, 130.8, 138.6].forEach((f) => {
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(f, now);
+        const lp = this.ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(620, now);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.24, now + 0.05);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 1.5);
+        osc.connect(lp);
+        lp.connect(g);
+        g.connect(dest);
+        osc.start(now);
+        osc.stop(now + 1.55);
+      });
+    }
+  }
+}
+
+export const audioSystem = new AudioSystemImpl();
