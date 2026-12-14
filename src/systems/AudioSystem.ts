@@ -36,6 +36,9 @@ class AudioSystemImpl {
   private vampireMonsterBuffer: AudioBuffer | null = null;
   private vampireMonsterLoading: Promise<AudioBuffer | null> | null = null;
   private readonly VAMPIRE_MONSTER_URL = './audio/the-vampires-monster.mp3';
+  private roboticJumpscareBuffer: AudioBuffer | null = null;
+  private roboticJumpscareLoading: Promise<AudioBuffer | null> | null = null;
+  private readonly ROBOTIC_JUMPSCARE_URL = './audio/robotic_jumpscare.mp3';
 
   private ambientNodes: AudioNode[] = [];
   private droneGain: GainNode | null = null;
@@ -94,6 +97,7 @@ class AudioSystemImpl {
         this.applyVolumes();
         void this.preloadFemaleLaugh();
         void this.preloadVampireMonster();
+        void this.preloadRoboticJumpscare();
       }
       if (this.ctx.state === 'suspended') {
         this.ctx.resume();
@@ -907,6 +911,92 @@ class AudioSystemImpl {
     src.start(now);
 
     const durationMs = Math.ceil(this.vampireMonsterBuffer.duration * 1000);
+    return {
+      ok: true,
+      durationMs,
+      stop: () => {
+        try {
+          src.onended = null;
+          src.stop();
+        } catch {
+          // already stopped
+        }
+      },
+    };
+  }
+
+  /** Preload and decode the supplied Room 07 Morgue jumpscare MP3 into a Web Audio buffer */
+  public preloadRoboticJumpscare(): Promise<AudioBuffer | null> {
+    if (this.roboticJumpscareBuffer) return Promise.resolve(this.roboticJumpscareBuffer);
+    if (this.roboticJumpscareLoading) return this.roboticJumpscareLoading;
+    if (!this.ctx) return Promise.resolve(null);
+
+    const ctx = this.ctx;
+    this.roboticJumpscareLoading = fetch(this.ROBOTIC_JUMPSCARE_URL)
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status} loading ${this.ROBOTIC_JUMPSCARE_URL}`);
+        }
+        return res.arrayBuffer();
+      })
+      .then((arr) => ctx.decodeAudioData(arr))
+      .then((decoded) => {
+        this.roboticJumpscareBuffer = decoded;
+        this.roboticJumpscareLoading = null;
+        return decoded;
+      })
+      .catch((err) => {
+        console.error('[AudioSystem] Failed to load robotic_jumpscare.mp3:', err);
+        this.roboticJumpscareLoading = null;
+        return null;
+      });
+
+    return this.roboticJumpscareLoading;
+  }
+
+  /**
+   * Plays the supplied Room 07 Morgue jumpscare MP3 (./audio/robotic_jumpscare.mp3) directly
+   * with 3D spatial positioning, non-looping playback, and genuine hardware onended callback.
+   */
+  public playRoboticJumpscare(
+    position: [number, number, number],
+    onEnded?: () => void
+  ): { ok: boolean; durationMs: number; stop: () => void; error?: string } {
+    if (!this.ctx || this.ctx.state !== 'running') {
+      return { ok: false, durationMs: 0, stop: () => {}, error: 'AudioContext not running' };
+    }
+    if (!this.roboticJumpscareBuffer) {
+      void this.preloadRoboticJumpscare();
+      return {
+        ok: false,
+        durationMs: 0,
+        stop: () => {},
+        error: 'Loading ./audio/robotic_jumpscare.mp3...',
+      };
+    }
+
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('scare', position);
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.roboticJumpscareBuffer;
+    src.loop = false;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.95, now);
+
+    src.connect(gain);
+    gain.connect(dest);
+
+    let endedFired = false;
+    src.onended = () => {
+      if (endedFired) return;
+      endedFired = true;
+      onEnded?.();
+    };
+
+    src.start(now);
+
+    const durationMs = Math.ceil(this.roboticJumpscareBuffer.duration * 1000);
     return {
       ok: true,
       durationMs,

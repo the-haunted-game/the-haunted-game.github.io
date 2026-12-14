@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { playerRuntime, useGameStore } from '../store/gameStore';
 import { audioSystem } from '../systems/AudioSystem';
+import { horrorAudioManager } from '../systems/HorrorAudioManager';
 
 /** Procedural creased white mortuary linen sheet texture */
 function createSheetTexture(): THREE.CanvasTexture {
@@ -272,11 +273,15 @@ export const MorgueSetpiece: React.FC = () => {
 
   const animStartRef = useRef<number | null>(null);
   const cuesRef = useRef({
-    warning: false,
-    sitImpact: false,
+    synchronizedStart: false,
     collapseImpact: false,
     done: false,
   });
+
+  // Ensure robotic_jumpscare.mp3 is preloaded as soon as Room 07 mounts
+  useEffect(() => {
+    void audioSystem.preloadRoboticJumpscare();
+  }, []);
 
   const TABLE_X = -3.2;
   const TABLE_Z = -85.5;
@@ -287,11 +292,13 @@ export const MorgueSetpiece: React.FC = () => {
     const delta = Math.min(rawDelta, 0.05);
     const state = useGameStore.getState();
 
-    // PHASE 1 -> 2: Proximity trigger (~2.2m from examination table) strictly inside Room 07, once only!
+    // Proximity trigger (~2.15m from examination table) strictly inside Room 07, once only via centralized registry!
     if (
       state.phase === 'playing' &&
       state.currentLevel === 7 &&
       !state.morgueCorpseTriggered &&
+      !state.roomScaresCompleted.room_07 &&
+      state.getScareEventState('room_07_corpse_sit') === 'pending' &&
       !state.inspectedDocument &&
       !state.activePuzzleId &&
       !state.showJournal
@@ -300,7 +307,7 @@ export const MorgueSetpiece: React.FC = () => {
         playerRuntime.position.x - TABLE_X,
         playerRuntime.position.z - TABLE_Z
       );
-      if (dist <= 2.35) {
+      if (dist <= 2.15) {
         triggerMorgueCorpseEvent();
       }
     }
@@ -316,8 +323,7 @@ export const MorgueSetpiece: React.FC = () => {
     if (animStartRef.current === null) {
       animStartRef.current = now;
       cuesRef.current = {
-        warning: false,
-        sitImpact: false,
+        synchronizedStart: false,
         collapseImpact: false,
         done: false,
       };
@@ -326,27 +332,21 @@ export const MorgueSetpiece: React.FC = () => {
     const elapsed = (now - animStartRef.current) / 1000;
     const cues = cuesRef.current;
 
-    // PHASE 2 (0.0s – 1.1s): Warning sound — subtle rumble + metallic table creak + eerie silence
-    if (!cues.warning) {
-      cues.warning = true;
-      audioSystem.silenceForTension(4200);
-      audioSystem.playMorgueRumble(TABLE_AUDIO_POS);
-      audioSystem.playDoorCreak(TABLE_AUDIO_POS);
+    // SYNCHRONIZED START (t = 0.0s): Start robotic_jumpscare.mp3 AND sudden sit-up animation TOGETHER with ZERO delay!
+    if (!cues.synchronizedStart) {
+      cues.synchronizedStart = true;
+      audioSystem.silenceForTension(2600);
+      horrorAudioManager.playEvent('ROOM_07_MORGUE_IMPACT', TABLE_AUDIO_POS);
+      if (!state.settings.reducedMotion) {
+        state.setCameraShake(0.62 * state.settings.motionIntensity);
+        setTimeout(() => useGameStore.getState().setCameraShake(0), 460);
+      }
     }
 
-    // PHASE 3 & 4 (1.1s – 1.55s): Corpse violently sits upright from flat supine; sheet slides off upper body!
-    if (elapsed >= 1.1 && elapsed < 1.55) {
-      if (!cues.sitImpact) {
-        cues.sitImpact = true;
-        audioSystem.playClothRustle(TABLE_AUDIO_POS);
-        audioSystem.playMorgueStandImpact(TABLE_AUDIO_POS);
-        if (!state.settings.reducedMotion) {
-          state.setCameraShake(0.62 * state.settings.motionIntensity);
-          setTimeout(() => useGameStore.getState().setCameraShake(0), 460);
-        }
-      }
+    // PHASE 1 (0.0s – 0.45s): Corpse suddenly sits upright from flat supine; sheet slides off upper body!
+    if (elapsed < 0.45) {
       // Fast, natural ease-out sit-up: pelvis/spine pivots from -PI/2 (flat on back) to +0.12 (seated upright)
-      const p = 1 - Math.pow(1 - (elapsed - 1.1) / 0.45, 3);
+      const p = 1 - Math.pow(1 - elapsed / 0.45, 3);
       spinePivotRef.current.rotation.x = THREE.MathUtils.lerp(-Math.PI / 2, 0.12, p);
 
       // Arms lift & brace naturally with upper body
@@ -364,8 +364,8 @@ export const MorgueSetpiece: React.FC = () => {
       upperSheetRef.current.scale.set(1, THREE.MathUtils.lerp(1, 0.52, p), THREE.MathUtils.lerp(1, 0.62, p));
     }
 
-    // PHASE 5 (1.55s – 2.95s): THE STARE — remains sitting upright on the table, head turns to face player!
-    if (elapsed >= 1.55 && elapsed < 2.95) {
+    // PHASE 2 (0.45s – 2.15s): THE STARE — holds upright seated position, head turns smoothly to face player!
+    if (elapsed >= 0.45 && elapsed < 2.15) {
       spinePivotRef.current.rotation.x = 0.12;
       const dx = playerRuntime.position.x - TABLE_X;
       const dz = playerRuntime.position.z - TABLE_Z;
@@ -374,9 +374,9 @@ export const MorgueSetpiece: React.FC = () => {
       neckRef.current.rotation.z = THREE.MathUtils.lerp(neckRef.current.rotation.z, 0.1, delta * 4);
     }
 
-    // PHASE 6 (2.95s – 3.55s): FINAL MOVEMENT — falls backward onto examination table with gravity!
-    if (elapsed >= 2.95 && elapsed < 3.55) {
-      const p = Math.pow((elapsed - 2.95) / 0.6, 2); // accelerating gravity fall
+    // PHASE 3 (2.15s – 2.75s): Return backward onto examination table (WITHOUT replaying jumpscare audio!)
+    if (elapsed >= 2.15 && elapsed < 2.75) {
+      const p = Math.pow((elapsed - 2.15) / 0.6, 2); // accelerating gravity fall
       spinePivotRef.current.rotation.x = THREE.MathUtils.lerp(0.12, -Math.PI / 2, p);
       neckRef.current.rotation.y = THREE.MathUtils.lerp(neckRef.current.rotation.y, 0, p);
       neckRef.current.rotation.z = THREE.MathUtils.lerp(neckRef.current.rotation.z, 0, p);
@@ -388,7 +388,7 @@ export const MorgueSetpiece: React.FC = () => {
       upperSheetRef.current.position.set(0, 0, THREE.MathUtils.lerp(0.12, -0.46, p));
       upperSheetRef.current.scale.set(1, THREE.MathUtils.lerp(0.52, 1, p), THREE.MathUtils.lerp(0.62, 1, p));
 
-      if (elapsed >= 3.42 && !cues.collapseImpact) {
+      if (elapsed >= 2.62 && !cues.collapseImpact) {
         cues.collapseImpact = true;
         audioSystem.playBodyTableImpact(TABLE_AUDIO_POS);
         if (!state.settings.reducedMotion) {
@@ -399,7 +399,7 @@ export const MorgueSetpiece: React.FC = () => {
     }
 
     // Complete & return permanently to motionless flat supine state
-    if (elapsed >= 3.6 && !cues.done) {
+    if (elapsed >= 2.8 && !cues.done) {
       cues.done = true;
       spinePivotRef.current.rotation.set(-Math.PI / 2, 0, 0);
       neckRef.current.rotation.set(0, 0, 0);

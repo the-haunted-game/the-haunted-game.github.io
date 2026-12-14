@@ -457,10 +457,23 @@ class HorrorAudioManagerImpl {
           audioSystem.silenceForTension(1900);
           eventDurationMs = 2000;
           break;
-        case 'ROOM_07_MORGUE_IMPACT':
-          audioSystem.playMorgueStandImpact(position);
-          eventDurationMs = 2600;
+        case 'ROOM_07_MORGUE_IMPACT': {
+          const morgueRes = audioSystem.playRoboticJumpscare(position, () => {
+            if (this.currentEvent === 'ROOM_07_MORGUE_IMPACT') {
+              this.stopCurrent();
+            }
+            onEnded?.();
+          });
+          if (!morgueRes.ok) {
+            this.currentEvent = null;
+            this.playbackStatus = 'error';
+            this.lastError = morgueRes.error ?? 'Failed to play ./audio/robotic_jumpscare.mp3';
+            return { ok: false, error: this.lastError };
+          }
+          eventDurationMs = morgueRes.durationMs + 400;
+          this.activeStopHandle = morgueRes.stop;
           break;
+        }
 
         // ==================== ROOM 08 — CHAPEL ====================
         case 'ROOM_08_CHURCH_BELL':
