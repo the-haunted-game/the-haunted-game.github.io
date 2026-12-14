@@ -1160,50 +1160,13 @@ class AudioSystemImpl {
     });
   }
 
-  /** Plays unique room-specific environmental soundscape cues for all 10 rooms */
+  /** Plays subtle non-scare background room atmosphere ONLY (never triggers telephone, music box, glass, impacts, or whispers!) */
   public playRoomAmbientCue(roomId: number, position: [number, number, number]) {
-    if (!this.ctx) return;
-    switch (roomId) {
-      case 1:
-        Math.random() > 0.5
-          ? this.playTelephoneRing(position)
-          : this.playRadioTransmission(position);
-        break;
-      case 2:
-        Math.random() > 0.5
-          ? this.playHospitalMachinery(position)
-          : this.playBreathing(position);
-        break;
-      case 3:
-        Math.random() > 0.5 ? this.playGlassCrack(position) : this.playKnocking(position);
-        break;
-      case 4:
-        this.playMusicBox(position);
-        break;
-      case 5:
-        Math.random() > 0.5
-          ? this.playHospitalMachinery(position)
-          : this.playMetalImpact(position);
-        break;
-      case 6:
-        Math.random() > 0.5 ? this.playWaterDrip(position) : this.playWallScratch(position);
-        break;
-      case 7:
-        Math.random() > 0.5 ? this.playMetalImpact(position) : this.playBreathing(position);
-        break;
-      case 8:
-        this.playChapelChant(position);
-        break;
-      case 9:
-        Math.random() > 0.5
-          ? this.playRadioTransmission(position)
-          : this.playDoorCreak(position);
-        break;
-      case 10:
-      default:
-        this.playDissonantPianoNote();
-        this.playSpatialWhisper(position);
-        break;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    if (roomId === 6) {
+      this.playWaterDrip(position);
+    } else if (roomId === 10) {
+      this.playDissonantPianoNote();
     }
   }
 

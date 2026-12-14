@@ -2,6 +2,18 @@ import { playerRuntime, useGameStore } from '../store/gameStore';
 import { getRoomKey, RoomId, RandomScareCategory } from '../types/horror';
 import { horrorAudioManager, HorrorAudioEventId } from './HorrorAudioManager';
 
+const IS_DEV = Boolean((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV);
+
+function logHorrorEvent(
+  eventId: string,
+  status: 'TRIGGERED' | 'COMPLETED' | 'BLOCKED – ALREADY COMPLETED' | 'BLOCKED – ALREADY EXECUTING' | 'DEFERRED',
+  source: string,
+  roomId: RoomId
+) {
+  if (!IS_DEV) return;
+  console.info(`[HORROR] ${eventId} | ${status} | source=${source} | room=${roomId}`);
+}
+
 export interface PrimaryRoomScareDef {
   id: string;
   roomId: RoomId;
@@ -10,11 +22,9 @@ export interface PrimaryRoomScareDef {
   audioEventId: HorrorAudioEventId;
   durationMs?: number;
   subtitle?: string;
-  /** World-space origin of the spatial audio cue */
   position: [number, number, number];
   /** True for Room 07 whose existing proximity-based corpse sit-up handles its own trigger */
   proximityControlled?: boolean;
-  /** Synchronized lightweight environmental/visual effect */
   onVisualEffect?: (scale: number) => void;
 }
 
@@ -39,23 +49,22 @@ function pulseShake(strength: number, durationMs: number) {
 }
 
 /**
- * One Designated Primary Scare Per Room (Rooms 01 - 10).
- * Each fires AT MOST ONCE per playthrough and is permanently persisted in localStorage.
- * Room 07 preserves its existing one-time proximity corpse sit-up animation in MorgueSetpiece.tsx.
+ * Centralized One-Time Scare Registry Definitions (Rooms 01 - 10).
+ * Every individual scare effect has a unique stable ID and executes AT MOST ONCE per playthrough.
  */
 export const PRIMARY_ROOM_SCARES: Record<RoomId, PrimaryRoomScareDef> = {
   1: {
-    id: 'primary_room_01_telephone',
+    id: 'room_01_telephone_ring',
     roomId: 1,
     title: 'Automatic Telephone Ringing',
     category: 'audio',
     audioEventId: 'ROOM_01_TELEPHONE_RING',
-    durationMs: 3800,
+    durationMs: 1850, // Single distinct ring burst — stops cleanly and never replays automatically
     position: [-3.1, 1.25, 0.55],
-    subtitle: 'The disconnected reception telephone just started ringing...',
+    subtitle: 'The disconnected reception telephone just rang once...',
   },
   2: {
-    id: 'primary_room_02_curtain',
+    id: 'room_02_curtain_movement',
     roomId: 2,
     title: 'Hospital Curtain Shifts Unexpectedly',
     category: 'environmental',
@@ -69,7 +78,7 @@ export const PRIMARY_ROOM_SCARES: Record<RoomId, PrimaryRoomScareDef> = {
     },
   },
   3: {
-    id: 'primary_room_03_mirror',
+    id: 'room_03_mirror_distortion',
     roomId: 3,
     title: 'Mirror Surface Distortion',
     category: 'cinematic',
@@ -83,7 +92,7 @@ export const PRIMARY_ROOM_SCARES: Record<RoomId, PrimaryRoomScareDef> = {
     },
   },
   4: {
-    id: 'primary_room_04_music_box',
+    id: 'room_04_music_box',
     roomId: 4,
     title: 'Nursery Music Box Activates',
     category: 'audio',
@@ -97,7 +106,7 @@ export const PRIMARY_ROOM_SCARES: Record<RoomId, PrimaryRoomScareDef> = {
     },
   },
   5: {
-    id: 'primary_room_05_operating_light',
+    id: 'room_05_operating_light',
     roomId: 5,
     title: 'Operating Light & Surgical Equipment',
     category: 'environmental',
@@ -111,7 +120,7 @@ export const PRIMARY_ROOM_SCARES: Record<RoomId, PrimaryRoomScareDef> = {
     },
   },
   6: {
-    id: 'primary_room_06_electrical',
+    id: 'room_06_electrical_impact',
     roomId: 6,
     title: 'Basement Electrical Panel Surge',
     category: 'environmental',
@@ -125,7 +134,7 @@ export const PRIMARY_ROOM_SCARES: Record<RoomId, PrimaryRoomScareDef> = {
     },
   },
   7: {
-    id: 'primary_room_07_morgue_corpse',
+    id: 'room_07_corpse_sit',
     roomId: 7,
     title: 'Morgue Corpse Sits Upright (Proximity)',
     category: 'cinematic',
@@ -140,7 +149,7 @@ export const PRIMARY_ROOM_SCARES: Record<RoomId, PrimaryRoomScareDef> = {
     },
   },
   8: {
-    id: 'primary_room_08_chapel_candles',
+    id: 'room_08_chapel_bell',
     roomId: 8,
     title: 'Altar Candles Extinguish & Bell Tolls',
     category: 'environmental',
@@ -154,7 +163,7 @@ export const PRIMARY_ROOM_SCARES: Record<RoomId, PrimaryRoomScareDef> = {
     },
   },
   9: {
-    id: 'primary_room_09_archive_typewriter',
+    id: 'room_09_archive_typewriter',
     roomId: 9,
     title: 'Archive Typewriter Starts Typing',
     category: 'audio',
@@ -164,7 +173,7 @@ export const PRIMARY_ROOM_SCARES: Record<RoomId, PrimaryRoomScareDef> = {
     subtitle: 'Keys clattered rapidly on an empty typewriter between the shelves...',
   },
   10: {
-    id: 'primary_room_10_corridor_slam',
+    id: 'room_10_corridor_event',
     roomId: 10,
     title: 'Final Corridor Door Slam & Flicker',
     category: 'cinematic',
@@ -179,33 +188,32 @@ export const PRIMARY_ROOM_SCARES: Record<RoomId, PrimaryRoomScareDef> = {
   },
 };
 
+/** Finite one-time thunderstorm event IDs — thunder never loops endlessly */
+const THUNDER_EVENT_IDS = ['thunder_event_01', 'thunder_event_02', 'thunder_event_03'] as const;
+
 const PRIMARY_DELAY_MIN_MS = 10_000; // 10 seconds minimum active gameplay delay
 const PRIMARY_DELAY_MAX_MS = 15_000; // 15 seconds maximum active gameplay delay
 
-const THUNDER_MIN_ROOM_EXPLORE_MS = 12_000; // Never trigger thunder immediately upon entering a room
-const THUNDER_MIN_INTERVAL_MS = 45_000; // Infrequent atmospheric storm (45-90s between strikes)
-const THUNDER_MAX_INTERVAL_MS = 90_000;
+const THUNDER_MIN_ROOM_EXPLORE_MS = 12_000;
+const THUNDER_MIN_INTERVAL_MS = 55_000;
+const THUNDER_MAX_INTERVAL_MS = 95_000;
 
 /**
- * Controlled One-Time Primary Scare & Independent Thunderstorm Director:
- * - Enforces MAX ONE designated primary scare per room per playthrough (persisted in localStorage).
- * - Uses pause-safe active-gameplay elapsed time (10–15s) that pauses during modals/pause/transitions
- *   and resumes seamlessly without restarting; cancels cleanly if player leaves room early.
- * - Runs an independent, infrequent dynamic thunderstorm (lightning flash + delayed thunder audio)
- *   that can occur in any of the 10 rooms without counting as or overlapping a primary scare.
+ * Strict One-Time Scare Registry & Independent Thunderstorm Director:
+ * - Checks persistent `scareEventStates[eventId]` before EVERY execution (`pending` -> `executing` -> `completed`).
+ * - Blocks duplicate calls even if multiple triggers fire simultaneously, on room revisit, or after reload.
+ * - Uses pause-safe 10–15s active gameplay countdown per pending room.
+ * - Schedules at most 3 unique one-time thunder strikes across the entire playthrough.
  */
 class RandomHorrorDirectorImpl {
   private trackedRoom: RoomId = 1;
   private lastTickAt = 0;
 
-  // Pause-safe active gameplay countdown for current room's one-time primary scare
   private roomActiveElapsedMs = 0;
   private primaryTargetDelayMs = 12_500;
-  private primaryFiredThisVisit = false;
 
-  // Independent atmospheric thunderstorm state
   private thunderActiveElapsedMs = 0;
-  private thunderTargetDelayMs = 52_000;
+  private thunderTargetDelayMs = 58_000;
   private thunderInProgress = false;
   private thunderTimeouts: number[] = [];
 
@@ -218,9 +226,8 @@ class RandomHorrorDirectorImpl {
     this.lastTickAt = 0;
     this.roomActiveElapsedMs = 0;
     this.primaryTargetDelayMs = this.rollPrimaryDelay();
-    this.primaryFiredThisVisit = false;
     this.thunderActiveElapsedMs = 0;
-    this.thunderTargetDelayMs = 28_000 + Math.random() * 32_000;
+    this.thunderTargetDelayMs = 38_000 + Math.random() * 35_000;
     this.thunderInProgress = false;
     this.lastEventTitle = null;
     this.lastError = null;
@@ -247,19 +254,31 @@ class RandomHorrorDirectorImpl {
     return [PRIMARY_ROOM_SCARES[roomId]];
   }
 
+  private getNextPendingThunderId(): string | null {
+    const state = useGameStore.getState();
+    for (const id of THUNDER_EVENT_IDS) {
+      if (state.getScareEventState(id) === 'pending') return id;
+    }
+    return null;
+  }
+
   public getDebugSnapshot() {
     const state = useGameStore.getState();
     const roomId = state.currentLevel;
-    const completed = state.roomScaresCompleted[getRoomKey(roomId)];
+    const def = PRIMARY_ROOM_SCARES[roomId];
+    const status = state.getScareEventState(def.id);
+    const completed = status === 'completed' || state.roomScaresCompleted[getRoomKey(roomId)];
     const remPrimarySec = completed
       ? 0
       : Math.max(0, Math.ceil((this.primaryTargetDelayMs - this.roomActiveElapsedMs) / 1000));
-    const remThunderSec = Math.max(
-      0,
-      Math.ceil((this.thunderTargetDelayMs - this.thunderActiveElapsedMs) / 1000)
-    );
+    const hasPendingThunder = this.getNextPendingThunderId() !== null;
+    const remThunderSec = hasPendingThunder
+      ? Math.max(0, Math.ceil((this.thunderTargetDelayMs - this.thunderActiveElapsedMs) / 1000))
+      : 0;
     return {
       room: roomId,
+      eventId: def.id,
+      status,
       completed,
       exploredSec: Math.round(this.roomActiveElapsedMs / 1000),
       nextInSec: remPrimarySec,
@@ -269,11 +288,9 @@ class RandomHorrorDirectorImpl {
     };
   }
 
-  /** Called from the existing single game loop tick (zero setInterval timers) */
   public tick(now: number): void {
     const state = useGameStore.getState();
 
-    // Pause both countdowns whenever gameplay is not actively running
     const gameplayActive =
       state.phase === 'playing' &&
       !state.inspectedDocument &&
@@ -286,17 +303,15 @@ class RandomHorrorDirectorImpl {
       !state.morgueCorpseActive;
 
     if (!gameplayActive) {
-      // Freeze delta reference so resuming continues with remaining countdown intact
       this.lastTickAt = 0;
       return;
     }
 
-    // Detect room change: cancel previous room's pending timer & start a fresh 10-15s timer if uncompleted
+    // Room changed: cancel previous room's pending timer; start fresh 10-15s delay ONLY if new room's scare is still pending
     if (state.currentLevel !== this.trackedRoom) {
       this.trackedRoom = state.currentLevel;
       this.roomActiveElapsedMs = 0;
       this.primaryTargetDelayMs = this.rollPrimaryDelay();
-      this.primaryFiredThisVisit = false;
       this.lastTickAt = now;
       return;
     }
@@ -306,84 +321,92 @@ class RandomHorrorDirectorImpl {
       return;
     }
 
-    // Clamp delta to avoid spikes after tab switch
     const deltaMs = Math.min(Math.max(0, now - this.lastTickAt), 500);
     this.lastTickAt = now;
 
     this.roomActiveElapsedMs += deltaMs;
     this.thunderActiveElapsedMs += deltaMs;
 
-    // 1. Check ONE-TIME Primary Room Scare (10-15s active exploration delay)
+    // 1. ONE-TIME Primary Room Scare (strict registry gate)
     if (state.settings.randomScaresEnabled) {
       const roomId = this.trackedRoom;
       const scareDef = PRIMARY_ROOM_SCARES[roomId];
-      const alreadyCompleted = state.roomScaresCompleted[getRoomKey(roomId)];
+      const regStatus = state.getScareEventState(scareDef.id);
+      const roomDone = state.roomScaresCompleted[getRoomKey(roomId)];
 
       if (
-        !alreadyCompleted &&
-        !this.primaryFiredThisVisit &&
+        regStatus === 'pending' &&
+        !roomDone &&
         !scareDef.proximityControlled &&
         !this.thunderInProgress &&
         !horrorAudioManager.isBusy() &&
         this.roomActiveElapsedMs >= this.primaryTargetDelayMs
       ) {
-        const played = this.executePrimaryScare(scareDef);
-        if (played) {
-          this.primaryFiredThisVisit = true;
-        } else {
-          // AudioContext suspended or busy — retry briefly without losing the one-time scare
+        const played = this.executePrimaryScare(scareDef, 'delayed_room_timer');
+        if (!played) {
           this.primaryTargetDelayMs = this.roomActiveElapsedMs + 2500;
         }
       }
     }
 
-    // 2. Check Independent Dynamic Thunderstorm (can occur in any of the 10 rooms)
+    // 2. Independent Finite One-Time Thunderstorm Events (never repeats the same thunder ID)
+    const nextThunderId = this.getNextPendingThunderId();
     if (
+      nextThunderId &&
       !this.thunderInProgress &&
       !horrorAudioManager.isBusy() &&
       this.roomActiveElapsedMs >= THUNDER_MIN_ROOM_EXPLORE_MS &&
       this.thunderActiveElapsedMs >= this.thunderTargetDelayMs
     ) {
-      // Ensure we don't fire thunder right as a pending primary scare is about to trigger
-      const roomCompleted = state.roomScaresCompleted[getRoomKey(this.trackedRoom)];
+      const roomDone = state.roomScaresCompleted[getRoomKey(this.trackedRoom)];
       const nearPrimary =
-        !roomCompleted &&
+        !roomDone &&
         !PRIMARY_ROOM_SCARES[this.trackedRoom].proximityControlled &&
         Math.abs(this.primaryTargetDelayMs - this.roomActiveElapsedMs) < 5000;
 
       if (!nearPrimary) {
-        this.triggerThunderstorm();
+        this.triggerThunderstorm(nextThunderId, 'storm_scheduler');
         this.thunderActiveElapsedMs = 0;
         this.thunderTargetDelayMs = this.rollNextThunderInterval();
       }
     }
   }
 
-  /** Trigger realistic lightning flash + naturally delayed rolling thunder audio (independent of primary scares) */
-  public triggerThunderstorm(): void {
-    if (this.thunderInProgress) return;
+  /** Trigger a one-time thunderstorm event by unique ID */
+  public triggerThunderstorm(eventId?: string, source = 'manual_dev'): void {
     const state = useGameStore.getState();
-    if (state.phase !== 'playing') return;
+    if (state.phase !== 'playing' || this.thunderInProgress) return;
+
+    const id = eventId ?? this.getNextPendingThunderId();
+    if (id) {
+      const status = state.getScareEventState(id);
+      if (status === 'completed') {
+        logHorrorEvent(id, 'BLOCKED – ALREADY COMPLETED', source, state.currentLevel);
+        return;
+      }
+      if (status === 'executing') {
+        logHorrorEvent(id, 'BLOCKED – ALREADY EXECUTING', source, state.currentLevel);
+        return;
+      }
+      state.setScareEventState(id, 'executing', false);
+      logHorrorEvent(id, 'TRIGGERED', source, state.currentLevel);
+    }
 
     this.clearThunderTimers();
     this.thunderInProgress = true;
 
     const reducedFlashing = state.settings.reducedFlashing;
-    // Distance variation: 0.15 (close storm) to 0.85 (distant storm)
     const distanceFactor = 0.15 + Math.random() * 0.7;
     const peakFlash = reducedFlashing ? 0.35 : 0.85 + (1 - distanceFactor) * 0.15;
-    // Natural speed-of-sound delay between lightning flash and thunder roll (450ms – 1350ms)
     const thunderDelayMs = Math.round(450 + distanceFactor * 900);
 
-    // Step 1: Sharp initial external lightning illumination
     state.updateEnvState({ lightningFlash: peakFlash });
 
     const schedule = (fn: () => void, ms: number) => {
-      const id = window.setTimeout(fn, ms);
-      this.thunderTimeouts.push(id);
+      const tid = window.setTimeout(fn, ms);
+      this.thunderTimeouts.push(tid);
     };
 
-    // Step 2: Brief realistic secondary double-flash then smooth decay (no rapid strobing)
     schedule(() => useGameStore.getState().updateEnvState({ lightningFlash: peakFlash * 0.3 }), 110);
     if (!reducedFlashing) {
       schedule(() => useGameStore.getState().updateEnvState({ lightningFlash: peakFlash * 0.72 }), 190);
@@ -392,47 +415,76 @@ class RandomHorrorDirectorImpl {
     schedule(() => useGameStore.getState().updateEnvState({ lightningFlash: 0.08 }), 460);
     schedule(() => useGameStore.getState().updateEnvState({ lightningFlash: 0 }), 650);
 
-    // Step 3: Delayed thunder roll (checks that no primary scare started in the meantime)
     schedule(() => {
       const cur = useGameStore.getState();
       if (cur.phase === 'playing' && !cur.morgueCorpseActive && !horrorAudioManager.isBusy()) {
         horrorAudioManager.playEvent('THUNDER_CLAP', [0, distanceFactor * 10, playerRuntime.position.z]);
-        this.lastEventTitle = `Thunderstorm (dist ${Math.round(distanceFactor * 100)}%)`;
+        this.lastEventTitle = `Thunder (${id ?? 'dev'})`;
       }
     }, thunderDelayMs);
 
     schedule(() => {
       this.thunderInProgress = false;
+      if (id) {
+        useGameStore.getState().setScareEventState(id, 'completed', true);
+        logHorrorEvent(id, 'COMPLETED', source, useGameStore.getState().currentLevel);
+      }
     }, thunderDelayMs + 4800);
   }
 
-  /** Development-only manual trigger for testing a room's primary scare */
+  /** Development-only manual trigger (still obeys strict one-time registry!) */
   public triggerEventById(eventId: string): boolean {
     for (const roomId of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as RoomId[]) {
       const def = PRIMARY_ROOM_SCARES[roomId];
       if (def.id === eventId) {
-        return this.executePrimaryScare(def);
+        return this.executePrimaryScare(def, 'dev_manual_button');
       }
     }
     return false;
   }
 
-  private executePrimaryScare(def: PrimaryRoomScareDef): boolean {
+  /**
+   * Strict atomic one-time execution gate:
+   * - Rejects immediately if status is 'completed' or 'executing'
+   * - Marks 'executing', plays synchronized audio + visual once, marks 'completed', and saves!
+   */
+  private executePrimaryScare(def: PrimaryRoomScareDef, source: string): boolean {
     const state = useGameStore.getState();
+    const currentStatus = state.getScareEventState(def.id);
 
-    // Room 07 corpse uses its existing controlled animation + audio in MorgueSetpiece.tsx
+    if (currentStatus === 'completed' || state.roomScaresCompleted[getRoomKey(def.roomId)]) {
+      logHorrorEvent(def.id, 'BLOCKED – ALREADY COMPLETED', source, def.roomId);
+      return false;
+    }
+
+    if (currentStatus === 'executing') {
+      logHorrorEvent(def.id, 'BLOCKED – ALREADY EXECUTING', source, def.roomId);
+      return false;
+    }
+
+    // Room 07 corpse delegates to MorgueSetpiece.tsx's existing one-time proximity controller
     if (def.proximityControlled) {
+      logHorrorEvent(def.id, 'TRIGGERED', source, def.roomId);
       def.onVisualEffect?.(1);
       return true;
     }
 
-    // Play synchronized spatial audio first and verify it started cleanly
+    // 1. Mark EXECUTING atomically before triggering so concurrent callers are blocked
+    state.setScareEventState(def.id, 'executing', false);
+
+    // 2. Play synchronized one-time spatial audio
     const audioRes = horrorAudioManager.playEvent(def.audioEventId, def.position, def.durationMs);
     if (!audioRes.ok) {
+      // Revert to pending ONLY if audio never started (e.g., AudioContext still suspended)
+      state.setScareEventState(def.id, 'pending', false);
       this.lastError = audioRes.error ?? `Audio failed for ${def.audioEventId}`;
+      logHorrorEvent(def.id, 'DEFERRED', source, def.roomId);
       return false;
     }
 
+    logHorrorEvent(def.id, 'TRIGGERED', source, def.roomId);
+
+    // 3. Synchronize visual/environmental effect
     const intensityScale =
       def.category === 'audio'
         ? state.settings.audioScareIntensity
@@ -440,15 +492,16 @@ class RandomHorrorDirectorImpl {
           ? state.settings.envScareIntensity
           : state.settings.cinematicScareIntensity;
 
-    // Synchronize visual/environmental effect with the started audio
     def.onVisualEffect?.(intensityScale);
 
     if (def.subtitle) {
       state.showSubtitle(def.subtitle, undefined, 3400);
     }
 
-    // Permanently mark this room's one-time primary scare completed & persist to localStorage
+    // 4. Mark COMPLETED and persist immediately to localStorage
+    state.setScareEventState(def.id, 'completed', false);
     state.markRoomScareCompleted(def.roomId);
+    logHorrorEvent(def.id, 'COMPLETED', source, def.roomId);
     this.lastEventTitle = `${def.title} (COMPLETED)`;
     this.lastError = null;
     return true;

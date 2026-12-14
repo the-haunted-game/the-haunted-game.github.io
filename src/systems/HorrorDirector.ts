@@ -75,19 +75,19 @@ class HorrorDirectorImpl {
       }
     }
 
-    // Occasional Silent Hill-style slow dissonant piano note
+    // Occasional Silent Hill-style slow dissonant piano note (gentle background tension only)
     if (now > this.nextPianoAt && !state.activeScare) {
-      this.nextPianoAt = now + 15000 + Math.random() * 14000;
+      this.nextPianoAt = now + 28000 + Math.random() * 18000;
       audioSystem.playDissonantPianoNote();
     }
 
-    // Room-specific spatial soundscape & environmental disturbance
+    // Subtle non-scare room atmosphere (e.g. basement water drip) — NEVER replays scare sounds!
     if (now > this.nextAmbientAt && !state.activeScare) {
-      this.nextAmbientAt = now + 7500 + Math.random() * 6500;
+      this.nextAmbientAt = now + 16000 + Math.random() * 12000;
       audioSystem.playRoomAmbientCue(state.currentLevel, behindPos);
     }
 
-    // Centralized randomized room-specific scare & psychological suspense director
+    // Centralized one-time primary room scare & thunderstorm director
     randomHorrorDirector.tick(now);
   }
 }

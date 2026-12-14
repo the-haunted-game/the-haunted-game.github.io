@@ -80,6 +80,7 @@ interface GameState {
   activeScare: ActiveScare | null;
   triggeredScares: string[];
   roomScaresCompleted: Record<RoomKey, boolean>;
+  scareEventStates: Record<string, 'pending' | 'executing' | 'completed'>;
   scareCooldownUntil: number;
 
   envState: EnvironmentalState;
@@ -147,6 +148,8 @@ interface GameState {
   startScare: (scare: ActiveScare) => void;
   markRoomScareCompleted: (roomId: RoomId) => void;
   isRoomScareCompleted: (roomId: RoomId) => boolean;
+  setScareEventState: (eventId: string, status: 'pending' | 'executing' | 'completed', persist?: boolean) => void;
+  getScareEventState: (eventId: string) => 'pending' | 'executing' | 'completed';
   endScare: () => void;
   setScareCooldown: (untilMs: number) => void;
 
@@ -273,6 +276,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   activeScare: null,
   triggeredScares: [],
   roomScaresCompleted: createInitialRoomScaresCompleted(),
+  scareEventStates: {},
   scareCooldownUntil: 0,
 
   envState: {
@@ -597,6 +601,20 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   isRoomScareCompleted: (roomId) => Boolean(get().roomScaresCompleted[getRoomKey(roomId)]),
 
+  setScareEventState: (eventId, status, persist = false) => {
+    set((s) => ({
+      scareEventStates: {
+        ...s.scareEventStates,
+        [eventId]: status,
+      },
+    }));
+    if (persist) {
+      get().saveProgress();
+    }
+  },
+
+  getScareEventState: (eventId) => get().scareEventStates[eventId] ?? 'pending',
+
   endScare: () => set({ activeScare: null }),
   setScareCooldown: (scareCooldownUntil) => set({ scareCooldownUntil }),
 
@@ -605,13 +623,25 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   triggerMorgueCorpseEvent: () => {
     const s = get();
-    if (s.morgueCorpseTriggered || s.morgueCorpseActive || s.roomScaresCompleted.room_07) return;
+    if (
+      s.morgueCorpseTriggered ||
+      s.morgueCorpseActive ||
+      s.roomScaresCompleted.room_07 ||
+      s.scareEventStates['room_07_corpse_sit'] === 'completed' ||
+      s.scareEventStates['room_07_corpse_sit'] === 'executing'
+    ) {
+      return;
+    }
     set((cur) => ({
       morgueCorpseTriggered: true,
       morgueCorpseActive: true,
       roomScaresCompleted: {
         ...cur.roomScaresCompleted,
         room_07: true,
+      },
+      scareEventStates: {
+        ...cur.scareEventStates,
+        room_07_corpse_sit: 'completed',
       },
     }));
     get().saveProgress();
@@ -647,6 +677,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         achievements: s.achievements,
         morgueCorpseTriggered: s.morgueCorpseTriggered,
         roomScaresCompleted: s.roomScaresCompleted,
+        scareEventStates: s.scareEventStates,
         playerPosition: [
           playerRuntime.position.x,
           playerRuntime.position.y,
@@ -706,8 +737,18 @@ export const useGameStore = create<GameState>((set, get) => ({
           }
         });
       }
-      if (data.morgueCorpseTriggered) {
+      const freshEventStates: Record<string, 'pending' | 'executing' | 'completed'> = {};
+      if (data.scareEventStates && typeof data.scareEventStates === 'object') {
+        Object.entries(data.scareEventStates).forEach(([k, v]) => {
+          // Any interrupted 'executing' event is promoted to 'completed' on reload so it never replays
+          if (v === 'completed' || v === 'executing') {
+            freshEventStates[k] = 'completed';
+          }
+        });
+      }
+      if (data.morgueCorpseTriggered || freshScaresCompleted.room_07) {
         freshScaresCompleted.room_07 = true;
+        freshEventStates['room_07_corpse_sit'] = 'completed';
       }
       set({
         currentLevel: lvl,
@@ -724,6 +765,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         morgueCorpseTriggered: Boolean(data.morgueCorpseTriggered || freshScaresCompleted.room_07),
         morgueCorpseActive: false,
         roomScaresCompleted: freshScaresCompleted,
+        scareEventStates: freshEventStates,
         levelBanner: { name: meta.name, subtitle: meta.subtitle },
       });
       get().syncObjectives();
@@ -770,6 +812,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       activeScare: null,
       triggeredScares: [],
       roomScaresCompleted: createInitialRoomScaresCompleted(),
+      scareEventStates: {},
       scareCooldownUntil: 0,
       envState: {
         wheelchairRoll: 0,
