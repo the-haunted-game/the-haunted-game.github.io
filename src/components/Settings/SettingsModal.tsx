@@ -2,7 +2,7 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { Maximize, Play, RotateCcw, Settings, ShieldAlert, LogOut } from 'lucide-react';
 import { playerRuntime, useGameStore } from '../../store/gameStore';
-import { GraphicsQuality, HorrorIntensity } from '../../types/horror';
+import { GraphicsQuality, HorrorIntensity, ScareFrequency } from '../../types/horror';
 import { audioSystem } from '../../systems/AudioSystem';
 import { jumpScareManager } from '../../systems/JumpScareManager';
 import { horrorDirector } from '../../systems/HorrorDirector';
@@ -153,6 +153,84 @@ export const SettingsModal: React.FC = () => {
               <p className="text-[11px] text-[#666] mt-1.5">
                 Extreme enables shorter cooldowns and unpredictable director jump scares.
               </p>
+            </div>
+
+            {/* Randomized Scare Director Settings */}
+            <div className="space-y-3 border-t border-[#1e1e1e] pt-4">
+              <label className="flex items-center justify-between cursor-pointer">
+                <span className="font-cinzel text-[11px] tracking-[0.22em] text-[#C9C9C9] uppercase">
+                  Random Horror Events
+                </span>
+                <input
+                  type="checkbox"
+                  checked={settings.randomScaresEnabled}
+                  onChange={(e) => updateSettings({ randomScaresEnabled: e.target.checked })}
+                  className="w-4 h-4 accent-[#A00000]"
+                />
+              </label>
+
+              <div>
+                <span className="block font-cinzel text-[10px] tracking-[0.2em] text-[#aaa] uppercase mb-1.5">
+                  Scare Frequency
+                </span>
+                <div className="grid grid-cols-3 gap-2">
+                  {(['low', 'normal', 'high'] as ScareFrequency[]).map((freq) => (
+                    <button
+                      key={freq}
+                      onClick={() => updateSettings({ scareFrequency: freq })}
+                      className={`py-2 font-cinzel text-[10px] tracking-[0.2em] uppercase border cursor-pointer ${
+                        settings.scareFrequency === freq
+                          ? 'bg-[#650000] border-[#A00000] text-white'
+                          : 'bg-[#101010] border-[#252525] text-[#888]'
+                      }`}
+                    >
+                      {freq}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex justify-between items-center">
+                <span className="font-cinzel tracking-[0.18em] text-[#aaa] uppercase">Audio Scare Intensity</span>
+                <span>{Math.round(settings.audioScareIntensity * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={settings.audioScareIntensity}
+                onChange={(e) => updateSettings({ audioScareIntensity: parseFloat(e.target.value) })}
+                className="w-full accent-[#A00000]"
+              />
+
+              <div className="flex justify-between items-center">
+                <span className="font-cinzel tracking-[0.18em] text-[#aaa] uppercase">Environmental Scare Intensity</span>
+                <span>{Math.round(settings.envScareIntensity * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={settings.envScareIntensity}
+                onChange={(e) => updateSettings({ envScareIntensity: parseFloat(e.target.value) })}
+                className="w-full accent-[#A00000]"
+              />
+
+              <div className="flex justify-between items-center">
+                <span className="font-cinzel tracking-[0.18em] text-[#aaa] uppercase">Cinematic Scare Intensity</span>
+                <span>{Math.round(settings.cinematicScareIntensity * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={settings.cinematicScareIntensity}
+                onChange={(e) => updateSettings({ cinematicScareIntensity: parseFloat(e.target.value) })}
+                className="w-full accent-[#A00000]"
+              />
             </div>
 
             {/* Multi-Channel Audio Settings */}

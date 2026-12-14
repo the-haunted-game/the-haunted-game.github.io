@@ -85,6 +85,7 @@ const RockingChair: React.FC<{ position: [number, number, number] }> = ({ positi
 export const TenRoomsWorld: React.FC = () => {
   const currentLevel = useGameStore((s) => s.currentLevel);
   const graphicsQuality = useGameStore((s) => s.settings.graphicsQuality);
+  const envState = useGameStore((s) => s.envState);
   const isLowQuality = graphicsQuality === 'low';
 
   // Room-based streaming: mount only current room + immediate neighbors (cuts GPU load & draw calls by ~70%)
@@ -204,7 +205,11 @@ export const TenRoomsWorld: React.FC = () => {
         </mesh>
         <mesh position={[-2.1, 1.32, 0.64]}>
           <planeGeometry args={[0.38, 0.28]} />
-          <meshStandardMaterial color="#10382d" emissive="#2aa882" emissiveIntensity={1.1} />
+          <meshStandardMaterial
+            color={envState.monitorStatic ? '#4cf2bd' : '#10382d'}
+            emissive={envState.monitorStatic ? '#6affd0' : '#2aa882'}
+            emissiveIntensity={envState.monitorStatic ? 2.6 : 1.1}
+          />
         </mesh>
         {/* Old Rotary Telephone on Reception Desk */}
         <mesh position={[-3.1, 1.15, 0.55]}>
@@ -231,9 +236,13 @@ export const TenRoomsWorld: React.FC = () => {
         <HospitalBed position={[3.6, 0, -11.5]} rotationY={Math.PI} />
         <HospitalBed position={[-3.6, 0, -17.5]} rotationY={0} />
         <HospitalBed position={[3.6, 0, -17.5]} rotationY={Math.PI} />
-        {/* Hanging Hospital Privacy Curtains */}
+        {/* Hanging Hospital Privacy Curtains (shift subtly during environmental scare) */}
         {[-14.5, -14.5].map((cz, i) => (
-          <mesh key={i} position={[i === 0 ? -3.4 : 3.4, 2.0, cz]}>
+          <mesh
+            key={i}
+            position={[i === 0 ? -3.4 : 3.4, 2.0, cz]}
+            rotation={[envState.curtainGust ? 0.14 : 0, 0, envState.curtainGust ? 0.08 : 0]}
+          >
             <planeGeometry args={[2.6, 2.8]} />
             <meshStandardMaterial
               color="#7a847f"
@@ -278,11 +287,11 @@ export const TenRoomsWorld: React.FC = () => {
             <mesh position={[0, 0, 0.05]}>
               <planeGeometry args={[1.45, 2.05]} />
               <meshStandardMaterial
-                color="#7c9399"
+                color={envState.mirrorDistortion ? '#4f2026' : '#7c9399'}
                 metalness={0.94}
-                roughness={0.12}
-                emissive="#1a2c32"
-                emissiveIntensity={0.45}
+                roughness={envState.mirrorDistortion ? 0.35 : 0.12}
+                emissive={envState.mirrorDistortion ? '#5e141a' : '#1a2c32'}
+                emissiveIntensity={envState.mirrorDistortion ? 1.25 : 0.45}
               />
             </mesh>
           </group>
@@ -365,7 +374,13 @@ export const TenRoomsWorld: React.FC = () => {
         {/* Surgical Lamp Overhead */}
         <mesh position={[0, 2.85, -57]}>
           <cylinderGeometry args={[0.52, 0.62, 0.14, 16]} />
-          <meshStandardMaterial color="#3c4648" metalness={0.7} roughness={0.35} />
+          <meshStandardMaterial
+            color="#3c4648"
+            emissive={envState.surgicalLampBoost ? '#cceee6' : '#000000'}
+            emissiveIntensity={envState.surgicalLampBoost ? 2.2 : 0}
+            metalness={0.7}
+            roughness={0.35}
+          />
         </mesh>
         {/* Medical Cabinet on West Wall */}
         <mesh position={[-5.1, 1.25, -57]}>
@@ -432,15 +447,19 @@ export const TenRoomsWorld: React.FC = () => {
         </mesh>
         {/* Bank of 6 Refrigerated Stainless Body Drawers along East Wall */}
         {[0, 1, 2].map((col) =>
-          [0, 1].map((row) => (
-            <mesh
-              key={`${col}-${row}`}
-              position={[5.05 - (col === 1 && row === 0 ? 0.55 : 0), 0.72 + row * 0.95, -83.2 - col * 1.9]}
-            >
-              <boxGeometry args={[0.75, 0.78, 1.55]} />
-              <meshStandardMaterial color="#4e5c63" metalness={0.75} roughness={0.35} />
-            </mesh>
-          ))
+          [0, 1].map((row) => {
+            const pulledOut =
+              (col === 1 && row === 0) || (envState.morgueDrawerOpen && col === 0 && row === 1);
+            return (
+              <mesh
+                key={`${col}-${row}`}
+                position={[5.05 - (pulledOut ? 0.62 : 0), 0.72 + row * 0.95, -83.2 - col * 1.9]}
+              >
+                <boxGeometry args={[0.75, 0.78, 1.55]} />
+                <meshStandardMaterial color="#4e5c63" metalness={0.75} roughness={0.35} />
+              </mesh>
+            );
+          })
         )}
         <PuzzlePedestal puzzleId="puzzle_room_07" position={[4.55, 1.35, -85.5]} color="#4e8eb0" />
         <GatedKeyPickup itemId="key_room_07" puzzleId="puzzle_room_07" position={[4.35, 1.3, -85.5]} />
@@ -485,10 +504,12 @@ export const TenRoomsWorld: React.FC = () => {
               <cylinderGeometry args={[0.04, 0.045, 0.26, 8]} />
               <meshStandardMaterial color="#d8cfb8" roughness={0.85} />
             </mesh>
-            <mesh position={[0, 0.16, 0]}>
-              <sphereGeometry args={[0.025, 6, 6]} />
-              <meshStandardMaterial color="#ffdca0" emissive="#ff9933" emissiveIntensity={3.0} />
-            </mesh>
+            {!envState.candlesOut && (
+              <mesh position={[0, 0.16, 0]}>
+                <sphereGeometry args={[0.025, 6, 6]} />
+                <meshStandardMaterial color="#ffdca0" emissive="#ff9933" emissiveIntensity={3.0} />
+              </mesh>
+            )}
           </group>
         ))}
         <PuzzlePedestal puzzleId="puzzle_room_08" position={[0, 1.24, -102.5]} color="#c48a42" />

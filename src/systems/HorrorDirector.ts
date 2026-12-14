@@ -1,26 +1,25 @@
 import { useGameStore, playerRuntime } from '../store/gameStore';
 import { audioSystem } from './AudioSystem';
-import { jumpScareManager } from './JumpScareManager';
+import { randomHorrorDirector } from './RandomHorrorDirector';
 
 /**
  * Psychological HorrorAudioDirector & EnvironmentalEventManager:
  * Monitors player movement, stillness, gaze turns, room location, and puzzle progress.
  * - Stops approaching footsteps/breathing the instant the player turns around!
- * - Triggers unexplained sounds if the player stands still too long.
+ * - Delegates randomized room-specific jump scares & suspense events to RandomHorrorDirector.
  * - Dynamically scales the 5-level horror music system and room-specific soundscapes.
  */
 class HorrorDirectorImpl {
   private nextAmbientAt = 0;
-  private nextScareAt = 0;
   private nextPianoAt = 0;
   private lastYaw = 0;
 
   public reset() {
     const now = Date.now();
-    this.nextAmbientAt = now + 4000;
-    this.nextScareAt = now + 9000;
-    this.nextPianoAt = now + 14000;
+    this.nextAmbientAt = now + 5000;
+    this.nextPianoAt = now + 16000;
     this.lastYaw = playerRuntime.rotation.yaw;
+    randomHorrorDirector.reset();
   }
 
   public tick(now: number) {
@@ -84,19 +83,12 @@ class HorrorDirectorImpl {
 
     // Room-specific spatial soundscape & environmental disturbance
     if (now > this.nextAmbientAt && !state.activeScare) {
-      this.nextAmbientAt = now + 6200 + Math.random() * 5800;
+      this.nextAmbientAt = now + 7500 + Math.random() * 6500;
       audioSystem.playRoomAmbientCue(state.currentLevel, behindPos);
     }
 
-    // Paranoia trigger: if player stands still too long (>14s) OR timer expires, fire a room audio scare
-    const idleLong = now - playerRuntime.lastMoveAt > 14000;
-    if ((now > this.nextScareAt || idleLong) && !state.activeScare) {
-      const intensity = state.settings.horrorIntensity;
-      const gap = intensity === 'extreme' ? 10000 : intensity === 'nightmare' ? 14500 : 21000;
-      this.nextScareAt = now + gap + Math.random() * 5500;
-      playerRuntime.lastMoveAt = now;
-      jumpScareManager.triggerNextRoomScare(state.currentLevel, false);
-    }
+    // Centralized randomized room-specific scare & psychological suspense director
+    randomHorrorDirector.tick(now);
   }
 }
 

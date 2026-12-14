@@ -16,9 +16,12 @@ import { ROOMS_METADATA } from '../../data/roomsData';
 import { audioSystem } from '../../systems/AudioSystem';
 import { pointerLockManager } from '../../systems/PointerLockManager';
 import { detectTouchDevice } from '../../systems/MobileInputController';
+import { randomHorrorDirector } from '../../systems/RandomHorrorDirector';
 import { MobileControls } from './MobileControls';
 import { PuzzleModal } from '../Interactions/PuzzleModal';
 import { JournalModal } from '../Interactions/JournalModal';
+
+const IS_DEV = Boolean((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV);
 
 export const GameHUD: React.FC = () => {
   const currentLevel = useGameStore((s) => s.currentLevel);
@@ -46,6 +49,7 @@ export const GameHUD: React.FC = () => {
 
   // Synchronous touch detection so MobileControls mount immediately on first playable frame
   const [isTouchDevice] = useState<boolean>(() => detectTouchDevice());
+  const [showScareTester, setShowScareTester] = useState(false);
 
   const showMobileUI = isTouchDevice || settings.forceMobileControls;
   const anyModalOpen = Boolean(inspectedDocument || activePuzzleId || showJournal);
@@ -480,6 +484,44 @@ export const GameHUD: React.FC = () => {
       {/* Interactive 10-Room Puzzle Modal (keyed by activePuzzleId for clean mount per room) */}
       {activePuzzleId && <PuzzleModal key={activePuzzleId} />}
       <JournalModal />
+
+      {/* Development-Only Random Scare Manual Tester (completely excluded from production builds) */}
+      {IS_DEV && !anyModalOpen && (
+        <div className="pointer-events-auto fixed bottom-4 right-4 z-50 flex flex-col items-end gap-1.5">
+          {showScareTester && (
+            <div className="w-64 max-h-64 overflow-y-auto bg-black/90 border border-[#5a1a1a] p-2.5 text-[10px] font-mono text-[#d8cfc5] space-y-1.5">
+              <div className="text-[#ff6b6b] font-bold">
+                ROOM {currentLevel.toString().padStart(2, '0')} SCARE TESTER
+              </div>
+              {(() => {
+                const snap = randomHorrorDirector.getDebugSnapshot();
+                return (
+                  <div className="text-[#999] text-[9px] pb-1 border-b border-[#2a2a2a]">
+                    INT:{snap.intensity} | CNT:{snap.roomCount}/{snap.roomMax} | NEXT:{snap.nextInSec}s
+                  </div>
+                );
+              })()}
+              {randomHorrorDirector.getRoomEvents(currentLevel).map((ev) => (
+                <button
+                  key={ev.id}
+                  type="button"
+                  onClick={() => randomHorrorDirector.triggerEventById(ev.id)}
+                  className="w-full text-left px-2 py-1 bg-[#161010] hover:bg-[#3a1212] border border-[#332020] truncate cursor-pointer"
+                >
+                  [{ev.category.slice(0, 3).toUpperCase()}] {ev.title}
+                </button>
+              ))}
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowScareTester((v) => !v)}
+            className="px-2.5 py-1 bg-black/85 border border-[#650000] font-mono text-[10px] text-[#ff8888] uppercase cursor-pointer"
+          >
+            {showScareTester ? 'CLOSE SCARE TEST' : 'SCARE TEST'}
+          </button>
+        </div>
+      )}
 
       {/* Dedicated Multitouch Mobile Controls */}
       {showMobileUI && !anyModalOpen && <MobileControls />}

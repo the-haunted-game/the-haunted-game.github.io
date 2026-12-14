@@ -34,6 +34,10 @@ export type GraphicsQuality = 'low' | 'medium' | 'high';
 
 export type HorrorIntensity = 'normal' | 'nightmare' | 'extreme';
 
+export type ScareFrequency = 'low' | 'normal' | 'high';
+
+export type RandomScareCategory = 'audio' | 'environmental' | 'cinematic' | 'suspense';
+
 export type MusicIntensityLevel = 1 | 2 | 3 | 4 | 5;
 
 export type ObjectiveState =
@@ -143,6 +147,11 @@ export interface GameSettings {
   reducedMotion: boolean;
   fullscreen: boolean;
   forceMobileControls: boolean;
+  randomScaresEnabled: boolean;
+  scareFrequency: ScareFrequency;
+  audioScareIntensity: number;
+  envScareIntensity: number;
+  cinematicScareIntensity: number;
 }
 
 export interface AABB {

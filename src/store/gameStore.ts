@@ -29,6 +29,10 @@ interface EnvironmentalState {
   rockingBoost: boolean;
   curtainGust: number;
   flickerRoomId: RoomId | null;
+  candlesOut: boolean;
+  morgueDrawerOpen: boolean;
+  mirrorDistortion: boolean;
+  surgicalLampBoost: boolean;
 }
 
 interface GameState {
@@ -206,6 +210,11 @@ const defaultSettings: GameSettings = {
   reducedMotion: false,
   fullscreen: false,
   forceMobileControls: false,
+  randomScaresEnabled: true,
+  scareFrequency: 'normal',
+  audioScareIntensity: 0.85,
+  envScareIntensity: 0.85,
+  cinematicScareIntensity: 0.85,
 };
 
 export const useGameStore = create<GameState>((set, get) => ({
@@ -258,6 +267,10 @@ export const useGameStore = create<GameState>((set, get) => ({
     rockingBoost: false,
     curtainGust: 0,
     flickerRoomId: null,
+    candlesOut: false,
+    morgueDrawerOpen: false,
+    mirrorDistortion: false,
+    surgicalLampBoost: false,
   },
   morgueCorpseTriggered: false,
   morgueCorpseActive: false,
@@ -708,6 +721,10 @@ export const useGameStore = create<GameState>((set, get) => ({
         rockingBoost: false,
         curtainGust: 0,
         flickerRoomId: null,
+        candlesOut: false,
+        morgueDrawerOpen: false,
+        mirrorDistortion: false,
+        surgicalLampBoost: false,
       },
       morgueCorpseTriggered: false,
       morgueCorpseActive: false,
