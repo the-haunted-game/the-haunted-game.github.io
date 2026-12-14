@@ -5,6 +5,7 @@ import { Volume2, VolumeX } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
 import { audioSystem } from '../../systems/AudioSystem';
 import { horrorDirector } from '../../systems/HorrorDirector';
+import { horrorAudioManager } from '../../systems/HorrorAudioManager';
 import { pointerLockManager } from '../../systems/PointerLockManager';
 
 export const IntroScreen: React.FC = () => {
@@ -51,8 +52,11 @@ export const IntroScreen: React.FC = () => {
     // Synchronously request Pointer Lock inside the actual user click gesture!
     pointerLockManager.requestLock(true);
 
-    if (audioEnabled || audioSystem.isReady()) {
+    // Synchronously unlock & resume Web Audio inside Start Game click gesture (desktop + Android Chrome)
+    horrorAudioManager.attachUserGestureUnlock();
+    if (!useGameStore.getState().settings.muted) {
       audioSystem.unlock();
+      audioSystem.ensureRunning();
       audioSystem.playHeavyDoorOpen();
       audioSystem.startAmbient();
     }

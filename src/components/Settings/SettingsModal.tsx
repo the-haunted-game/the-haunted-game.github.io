@@ -42,6 +42,10 @@ export const SettingsModal: React.FC = () => {
   const handleResume = () => {
     setShowSettings(false);
     setPhase('playing');
+    if (!settings.muted) {
+      audioSystem.unlock();
+      audioSystem.ensureRunning();
+    }
     pointerLockManager.requestLock();
   };
 

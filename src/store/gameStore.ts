@@ -33,6 +33,7 @@ interface EnvironmentalState {
   morgueDrawerOpen: boolean;
   mirrorDistortion: boolean;
   surgicalLampBoost: boolean;
+  telephoneRinging: boolean;
 }
 
 interface GameState {
@@ -271,6 +272,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     morgueDrawerOpen: false,
     mirrorDistortion: false,
     surgicalLampBoost: false,
+    telephoneRinging: false,
   },
   morgueCorpseTriggered: false,
   morgueCorpseActive: false,
@@ -725,6 +727,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         morgueDrawerOpen: false,
         mirrorDistortion: false,
         surgicalLampBoost: false,
+        telephoneRinging: false,
       },
       morgueCorpseTriggered: false,
       morgueCorpseActive: false,

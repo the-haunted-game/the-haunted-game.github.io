@@ -17,6 +17,7 @@ import { audioSystem } from '../../systems/AudioSystem';
 import { pointerLockManager } from '../../systems/PointerLockManager';
 import { detectTouchDevice } from '../../systems/MobileInputController';
 import { randomHorrorDirector } from '../../systems/RandomHorrorDirector';
+import { horrorAudioManager } from '../../systems/HorrorAudioManager';
 import { MobileControls } from './MobileControls';
 import { PuzzleModal } from '../Interactions/PuzzleModal';
 import { JournalModal } from '../Interactions/JournalModal';
@@ -64,6 +65,10 @@ export const GameHUD: React.FC = () => {
   const handleMuteToggle = () => {
     const nextMuted = !settings.muted;
     updateSettings({ muted: nextMuted });
+    if (!nextMuted) {
+      audioSystem.unlock();
+      audioSystem.ensureRunning();
+    }
     audioSystem.setAudioConfig({
       masterVolume: settings.masterVolume,
       musicVolume: settings.musicVolume,
@@ -485,22 +490,49 @@ export const GameHUD: React.FC = () => {
       {activePuzzleId && <PuzzleModal key={activePuzzleId} />}
       <JournalModal />
 
-      {/* Development-Only Random Scare Manual Tester (completely excluded from production builds) */}
+      {/* Development-Only Audio & Random Scare Debugger (completely excluded from production builds) */}
       {IS_DEV && !anyModalOpen && (
         <div className="pointer-events-auto fixed bottom-4 right-4 z-50 flex flex-col items-end gap-1.5">
           {showScareTester && (
-            <div className="w-64 max-h-64 overflow-y-auto bg-black/90 border border-[#5a1a1a] p-2.5 text-[10px] font-mono text-[#d8cfc5] space-y-1.5">
+            <div className="w-72 max-h-80 overflow-y-auto bg-black/92 border border-[#5a1a1a] p-2.5 text-[10px] font-mono text-[#d8cfc5] space-y-1.5">
               <div className="text-[#ff6b6b] font-bold">
-                ROOM {currentLevel.toString().padStart(2, '0')} SCARE TESTER
+                DEV AUDIO &amp; SCARE DEBUGGER (ROOM {currentLevel.toString().padStart(2, '0')})
               </div>
               {(() => {
                 const snap = randomHorrorDirector.getDebugSnapshot();
+                const aud = horrorAudioManager.getDiagnostics();
                 return (
-                  <div className="text-[#999] text-[9px] pb-1 border-b border-[#2a2a2a]">
-                    INT:{snap.intensity} | CNT:{snap.roomCount}/{snap.roomMax} | NEXT:{snap.nextInSec}s
+                  <div className="text-[#9ec5b5] text-[9px] pb-1.5 border-b border-[#2a2a2a] space-y-0.5">
+                    <div>
+                      CTX: <span className={aud.contextState === 'running' ? 'text-[#7CFC98]' : 'text-[#ff7777]'}>{aud.contextState}</span> | VOL:{Math.round(aud.masterVolume * 100)}% | SND:{aud.soundEnabled ? 'ON' : 'OFF'}
+                    </div>
+                    <div>
+                      ASSETS: {aud.assetsReady ? 'READY' : 'NOT READY'} | STATUS: {aud.playbackStatus.toUpperCase()} | Q:{aud.queuedCount}
+                    </div>
+                    <div className="truncate">
+                      EVT: {aud.currentEvent ?? 'NONE'} {aud.eventPosition ? `@(${aud.eventPosition.map((n) => n.toFixed(1)).join(',')})` : ''}
+                    </div>
+                    {(aud.lastError || snap.lastError) && (
+                      <div className="text-[#ff6666] truncate">ERR: {aud.lastError || snap.lastError}</div>
+                    )}
+                    <div className="text-[#888]">
+                      DIR: {snap.intensity} | CNT:{snap.roomCount}/{snap.roomMax} | NEXT:{snap.nextInSec}s
+                    </div>
                   </div>
                 );
               })()}
+              <button
+                type="button"
+                onClick={() => {
+                  audioSystem.unlock();
+                  audioSystem.ensureRunning().then(() => {
+                    horrorAudioManager.playEvent('ROOM_01_TELEPHONE_RING', [-3.1, 1.25, 0.55], 3800);
+                  });
+                }}
+                className="w-full py-1.5 px-2 bg-[#650000] hover:bg-[#8a0808] border border-[#cc3333] text-white font-bold uppercase cursor-pointer"
+              >
+                TEST TELEPHONE RING
+              </button>
               {randomHorrorDirector.getRoomEvents(currentLevel).map((ev) => (
                 <button
                   key={ev.id}
@@ -518,7 +550,7 @@ export const GameHUD: React.FC = () => {
             onClick={() => setShowScareTester((v) => !v)}
             className="px-2.5 py-1 bg-black/85 border border-[#650000] font-mono text-[10px] text-[#ff8888] uppercase cursor-pointer"
           >
-            {showScareTester ? 'CLOSE SCARE TEST' : 'SCARE TEST'}
+            {showScareTester ? 'CLOSE AUDIO DBG' : 'AUDIO / SCARE DBG'}
           </button>
         </div>
       )}

@@ -211,10 +211,22 @@ export const TenRoomsWorld: React.FC = () => {
             emissiveIntensity={envState.monitorStatic ? 2.6 : 1.1}
           />
         </mesh>
-        {/* Old Rotary Telephone on Reception Desk */}
-        <mesh position={[-3.1, 1.15, 0.55]}>
+        {/* Old Rotary Telephone on Reception Desk (vibrates subtly while ringing!) */}
+        <mesh
+          position={[
+            -3.1 + (envState.telephoneRinging ? 0.014 : 0),
+            1.15 + (envState.telephoneRinging ? 0.012 : 0),
+            0.55,
+          ]}
+          rotation={[0, envState.telephoneRinging ? 0.14 : 0, envState.telephoneRinging ? 0.06 : 0]}
+        >
           <boxGeometry args={[0.26, 0.14, 0.22]} />
-          <meshStandardMaterial color="#18181a" roughness={0.6} />
+          <meshStandardMaterial
+            color="#18181a"
+            emissive={envState.telephoneRinging ? '#5a1212' : '#000000'}
+            emissiveIntensity={envState.telephoneRinging ? 0.7 : 0}
+            roughness={0.6}
+          />
         </mesh>
         {/* Subtle chalk marking under east edge of desk (Optional Hint R01) */}
         <mesh position={[-1.25, 0.45, 0.94]}>

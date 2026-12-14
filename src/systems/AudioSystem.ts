@@ -100,7 +100,38 @@ class AudioSystemImpl {
   }
 
   public isReady(): boolean {
-    return this.initialized && this.ctx !== null;
+    return this.initialized && this.ctx !== null && this.ctx.state === 'running';
+  }
+
+  public getContextState(): AudioContextState | 'uninitialized' {
+    return this.ctx ? this.ctx.state : 'uninitialized';
+  }
+
+  public getDiagnostics() {
+    return {
+      contextState: this.getContextState(),
+      initialized: this.initialized,
+      noiseBufferReady: this.noiseBuffer !== null,
+      reverbReady: this.reverbNode !== null,
+      masterVolume: this.masterVol,
+      muted: this.muted,
+      spatialEnabled: this.spatialEnabled,
+    };
+  }
+
+  public async ensureRunning(): Promise<boolean> {
+    if (!this.ctx) {
+      this.unlock();
+    }
+    if (!this.ctx) return false;
+    if (this.ctx.state === 'suspended') {
+      try {
+        await this.ctx.resume();
+      } catch {
+        return false;
+      }
+    }
+    return this.ctx.state === 'running';
   }
 
   private createReverbImpulse(durationSec: number, decay: number): AudioBuffer {
@@ -185,11 +216,12 @@ class AudioSystemImpl {
     if (!position || !this.spatialEnabled) return targetBus;
 
     const panner = this.ctx.createPanner();
-    panner.panningModel = 'HRTF';
+    // Use equalpower with balanced refDistance/rolloff so spatial sounds stay clearly audible across the room on headphones & mobile speakers
+    panner.panningModel = 'equalpower';
     panner.distanceModel = 'inverse';
-    panner.refDistance = 1.4;
-    panner.maxDistance = 30;
-    panner.rolloffFactor = 1.35;
+    panner.refDistance = 3.2;
+    panner.maxDistance = 36;
+    panner.rolloffFactor = 0.82;
     panner.positionX.setValueAtTime(position[0], this.ctx.currentTime);
     panner.positionY.setValueAtTime(position[1], this.ctx.currentTime);
     panner.positionZ.setValueAtTime(position[2], this.ctx.currentTime);
@@ -620,33 +652,173 @@ class AudioSystemImpl {
     src.start(now, 0, 0.45);
   }
 
-  public playTelephoneRing(position: [number, number, number]) {
-    if (!this.ctx) return;
+  /**
+   * Authentic vintage twin-bell rotary telephone ring:
+   * Dual metallic bell partials (1380Hz + 1890Hz + 440Hz) modulated by a 20Hz mechanical clapper
+   * across configurable ring duration (default 3.8s = two full rings), returning a stop handle.
+   */
+  public playTelephoneRing(
+    position: [number, number, number],
+    durationSec = 3.8,
+    bus: 'env' | 'scare' = 'scare'
+  ): () => void {
+    if (!this.ctx || this.ctx.state !== 'running') return () => {};
     const now = this.ctx.currentTime;
-    const dest = this.routeDestination('env', position);
-    [0, 0.9].forEach((offset) => {
+    const dest = this.routeDestination(bus, position);
+    const activeNodes: AudioScheduledSourceNode[] = [];
+
+    // Ring cadence: two clear bursts within durationSec
+    const burstLen = Math.min(1.45, durationSec * 0.4);
+    const offsets = durationSec >= 2.6 ? [0, burstLen + 0.55] : [0];
+
+    offsets.forEach((offset) => {
+      if (!this.ctx || offset >= durationSec) return;
+      const len = Math.min(burstLen, durationSec - offset);
+      const start = now + offset;
+      const end = start + len;
+
+      // 20Hz mechanical clapper amplitude modulation
+      const clapper = this.ctx.createOscillator();
+      clapper.type = 'square';
+      clapper.frequency.setValueAtTime(20, start);
+      const clapperDepth = this.ctx.createGain();
+      clapperDepth.gain.setValueAtTime(0.24, start);
+
+      const envGain = this.ctx.createGain();
+      envGain.gain.setValueAtTime(0.001, start);
+      envGain.gain.linearRampToValueAtTime(0.32, start + 0.02);
+      envGain.gain.setValueAtTime(0.32, Math.max(start + 0.03, end - 0.06));
+      envGain.gain.exponentialRampToValueAtTime(0.001, end);
+
+      clapper.connect(clapperDepth);
+      clapperDepth.connect(envGain.gain);
+
+      // Metallic twin-bell frequencies
+      [1380, 1890, 2640].forEach((freq, idx) => {
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        osc.type = idx === 0 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(freq, start);
+        const partGain = this.ctx.createGain();
+        partGain.gain.setValueAtTime(idx === 0 ? 0.55 : idx === 1 ? 0.4 : 0.2, start);
+        osc.connect(partGain);
+        partGain.connect(envGain);
+        osc.start(start);
+        osc.stop(end + 0.03);
+        activeNodes.push(osc);
+      });
+
+      envGain.connect(dest);
+      clapper.start(start);
+      clapper.stop(end + 0.03);
+      activeNodes.push(clapper);
+    });
+
+    return () => {
+      activeNodes.forEach((n) => {
+        try {
+          n.stop();
+        } catch {
+          // already stopped
+        }
+      });
+    };
+  }
+
+  /** Crisp brass desk reception service bell ping */
+  public playReceptionBell(position: [number, number, number]) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('scare', position);
+    [2240, 4490, 6710].forEach((freq, idx) => {
       if (!this.ctx) return;
       const osc = this.ctx.createOscillator();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(1180, now + offset);
-      const lfo = this.ctx.createOscillator();
-      lfo.frequency.setValueAtTime(20, now + offset);
-      const lg = this.ctx.createGain();
-      lg.gain.setValueAtTime(180, now + offset);
-      lfo.connect(lg);
-      lg.connect(osc.frequency);
-
+      osc.frequency.setValueAtTime(freq, now);
       const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0.18, now + offset);
-      g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.65);
+      const peak = idx === 0 ? 0.36 : idx === 1 ? 0.18 : 0.08;
+      g.gain.setValueAtTime(peak, now);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + (idx === 0 ? 1.6 : 0.85));
+      osc.connect(g);
+      g.connect(dest);
+      osc.start(now);
+      osc.stop(now + 1.65);
+    });
+  }
 
+  /** Rapid erratic hospital ECG / vital-signs monitor beeps */
+  public playMonitorAlarm(position: [number, number, number]) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('scare', position);
+    [0, 0.24, 0.48, 0.72, 1.05].forEach((offset, idx) => {
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(idx === 4 ? 760 : 980, now + offset);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.28, now + offset);
+      g.gain.exponentialRampToValueAtTime(0.001, now + offset + (idx === 4 ? 0.65 : 0.14));
       osc.connect(g);
       g.connect(dest);
       osc.start(now + offset);
-      lfo.start(now + offset);
-      osc.stop(now + offset + 0.7);
-      lfo.stop(now + offset + 0.7);
+      osc.stop(now + offset + (idx === 4 ? 0.7 : 0.16));
     });
+  }
+
+  /** Deep resonant bronze chapel bell toll */
+  public playChurchBell(position: [number, number, number]) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('scare', position);
+    [196, 392, 588, 932].forEach((freq, idx) => {
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      osc.type = idx === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(idx === 0 ? 0.42 : 0.22 / (idx + 1), now);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + (idx === 0 ? 3.2 : 1.9));
+      osc.connect(g);
+      g.connect(dest);
+      osc.start(now);
+      osc.stop(now + 3.3);
+    });
+  }
+
+  /** Mechanical vintage typewriter keystrokes + carriage bell */
+  public playTypewriterBurst(position: [number, number, number]) {
+    if (!this.ctx || this.ctx.state !== 'running' || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('scare', position);
+    const hits = [0, 0.13, 0.24, 0.39, 0.51, 0.62, 0.78, 0.92];
+    hits.forEach((offset) => {
+      if (!this.ctx || !this.noiseBuffer) return;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(2400 + Math.random() * 700, now + offset);
+      bp.Q.setValueAtTime(3.2, now + offset);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.32, now + offset);
+      g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.055);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(dest);
+      src.start(now + offset, Math.random() * 0.5, 0.06);
+    });
+    // Carriage return ding
+    const ding = this.ctx.createOscillator();
+    ding.type = 'sine';
+    ding.frequency.setValueAtTime(3100, now + 1.15);
+    const dg = this.ctx.createGain();
+    dg.gain.setValueAtTime(0.24, now + 1.15);
+    dg.gain.exponentialRampToValueAtTime(0.001, now + 1.8);
+    ding.connect(dg);
+    dg.connect(dest);
+    ding.start(now + 1.15);
+    ding.stop(now + 1.85);
   }
 
   public playMusicBox(position: [number, number, number]) {
