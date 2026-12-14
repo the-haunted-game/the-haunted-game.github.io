@@ -264,14 +264,21 @@ class HorrorAudioManagerImpl {
           break;
         }
         case 'ROOM_01_FEMALE_CREEPY_LAUGH': {
-          eventDurationMs = 2400;
-          const stopLaugh = audioSystem.playFemaleCreepyLaugh(position, () => {
+          const laughRes = audioSystem.playFemaleCreepyLaugh(position, () => {
             if (this.currentEvent === 'ROOM_01_FEMALE_CREEPY_LAUGH') {
               this.stopCurrent();
             }
             onEnded?.();
           });
-          this.activeStopHandle = stopLaugh;
+          if (!laughRes.ok) {
+            this.currentEvent = null;
+            this.playbackStatus = 'error';
+            this.lastError = laughRes.error ?? 'Failed to play ./audio/possessed-laugh.mp3';
+            return { ok: false, error: this.lastError };
+          }
+          // Let the real MP3 play to its full natural duration before safety cleanup
+          eventDurationMs = laughRes.durationMs + 400;
+          this.activeStopHandle = laughRes.stop;
           break;
         }
         case 'ROOM_01_RECEPTION_BELL':

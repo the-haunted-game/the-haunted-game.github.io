@@ -588,7 +588,7 @@ class RandomHorrorDirectorImpl {
     const audioRes = horrorAudioManager.playEvent(
       'ROOM_01_FEMALE_CREEPY_LAUGH',
       ROOM_01_LAUGH_POSITION,
-      2400,
+      undefined,
       () => {
         const cur = useGameStore.getState();
         cur.setScareEventState(ROOM_01_LAUGH_EVENT_ID, 'completed', true);
@@ -600,6 +600,8 @@ class RandomHorrorDirectorImpl {
     if (!audioRes.ok) {
       state.setScareEventState(ROOM_01_LAUGH_EVENT_ID, 'pending', false);
       this.lastError = audioRes.error ?? 'Audio failed for ROOM_01_FEMALE_CREEPY_LAUGH';
+      // Retry in 1s if the MP3 buffer is still decoding (never replays telephone)
+      this.r01LaughElapsedMs = ROOM_01_LAUGH_DELAY_MS - 1000;
       logHorrorEvent(ROOM_01_LAUGH_EVENT_ID, 'DEFERRED', source, 1);
       return false;
     }

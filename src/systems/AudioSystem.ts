@@ -30,6 +30,9 @@ class AudioSystemImpl {
   private reverbNode: ConvolverNode | null = null;
   private reverbSend: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
+  private femaleLaughBuffer: AudioBuffer | null = null;
+  private femaleLaughLoading: Promise<AudioBuffer | null> | null = null;
+  private readonly FEMALE_LAUGH_URL = './audio/possessed-laugh.mp3';
 
   private ambientNodes: AudioNode[] = [];
   private droneGain: GainNode | null = null;
@@ -86,6 +89,7 @@ class AudioSystemImpl {
 
         this.createNoiseBuffer();
         this.applyVolumes();
+        void this.preloadFemaleLaugh();
       }
       if (this.ctx.state === 'suspended') {
         this.ctx.resume();
@@ -740,120 +744,90 @@ class AudioSystemImpl {
     };
   }
 
+  /** Preload and decode the supplied Room 01 horror laugh MP3 into a Web Audio buffer */
+  public preloadFemaleLaugh(): Promise<AudioBuffer | null> {
+    if (this.femaleLaughBuffer) return Promise.resolve(this.femaleLaughBuffer);
+    if (this.femaleLaughLoading) return this.femaleLaughLoading;
+    if (!this.ctx) return Promise.resolve(null);
+
+    const ctx = this.ctx;
+    this.femaleLaughLoading = fetch(this.FEMALE_LAUGH_URL)
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status} loading ${this.FEMALE_LAUGH_URL}`);
+        }
+        return res.arrayBuffer();
+      })
+      .then((arr) => ctx.decodeAudioData(arr))
+      .then((decoded) => {
+        this.femaleLaughBuffer = decoded;
+        this.femaleLaughLoading = null;
+        return decoded;
+      })
+      .catch((err) => {
+        console.error('[AudioSystem] Failed to load possessed-laugh.mp3:', err);
+        this.femaleLaughLoading = null;
+        return null;
+      });
+
+    return this.femaleLaughLoading;
+  }
+
   /**
-   * Distant, eerie, psychologically unsettling female horror laugh:
-   * Synthesized via female vocal-tract formant filters (F1/F2/F3) fed by a breathy glottal
-   * carrier with subtle pitch instability and airy breath noise, decaying naturally into the
-   * hospital corridor reverb.
+   * Plays the supplied Room 01 horror laugh MP3 (./audio/possessed-laugh.mp3) directly
+   * with 3D spatial positioning, non-looping playback, and genuine hardware onended callback.
+   * Never falls back to any synthesized laugh.
    */
   public playFemaleCreepyLaugh(
     position: [number, number, number],
     onEnded?: () => void
-  ): () => void {
-    if (!this.ctx || this.ctx.state !== 'running') return () => {};
-    const now = this.ctx.currentTime;
-    const dest = this.routeDestination('scare', position);
-    const activeNodes: AudioScheduledSourceNode[] = [];
-
-    // 5 unsettling descending, slightly irregular hollow laugh syllables trailing into a breathy sigh
-    const syllables = [
-      { t: 0.0, dur: 0.22, f0: 445, gain: 0.28 },
-      { t: 0.28, dur: 0.2, f0: 418, gain: 0.31 },
-      { t: 0.54, dur: 0.21, f0: 382, gain: 0.27 },
-      { t: 0.83, dur: 0.23, f0: 342, gain: 0.22 },
-      { t: 1.15, dur: 0.48, f0: 298, gain: 0.16 },
-    ];
-
-    let lastNode: AudioScheduledSourceNode | null = null;
-
-    syllables.forEach((syl) => {
-      if (!this.ctx) return;
-      const start = now + syl.t;
-      const end = start + syl.dur;
-
-      // Glottal vocal cord source (sawtooth + subtle eerie vibrato)
-      const voice = this.ctx.createOscillator();
-      voice.type = 'sawtooth';
-      voice.frequency.setValueAtTime(syl.f0, start);
-      voice.frequency.exponentialRampToValueAtTime(syl.f0 * 0.88, end);
-
-      const vib = this.ctx.createOscillator();
-      vib.type = 'sine';
-      vib.frequency.setValueAtTime(6.8, start);
-      const vibGain = this.ctx.createGain();
-      vibGain.gain.setValueAtTime(11, start);
-      vib.connect(vibGain);
-      vibGain.connect(voice.frequency);
-
-      // Female vocal formant filter bank (hollow "heh" / "haa" resonance)
-      const f1 = this.ctx.createBiquadFilter();
-      f1.type = 'bandpass';
-      f1.frequency.setValueAtTime(740, start);
-      f1.Q.setValueAtTime(5.5, start);
-
-      const f2 = this.ctx.createBiquadFilter();
-      f2.type = 'bandpass';
-      f2.frequency.setValueAtTime(1520, start);
-      f2.Q.setValueAtTime(6.5, start);
-
-      const f3 = this.ctx.createBiquadFilter();
-      f3.type = 'bandpass';
-      f3.frequency.setValueAtTime(2720, start);
-      f3.Q.setValueAtTime(7.5, start);
-
-      const sylEnv = this.ctx.createGain();
-      sylEnv.gain.setValueAtTime(0.001, start);
-      sylEnv.gain.linearRampToValueAtTime(syl.gain, start + 0.03);
-      sylEnv.gain.exponentialRampToValueAtTime(0.0008, end);
-
-      voice.connect(f1);
-      voice.connect(f2);
-      voice.connect(f3);
-      f1.connect(sylEnv);
-      f2.connect(sylEnv);
-      f3.connect(sylEnv);
-      sylEnv.connect(dest);
-
-      voice.start(start);
-      vib.start(start);
-      voice.stop(end + 0.04);
-      vib.stop(end + 0.04);
-      activeNodes.push(voice, vib);
-      lastNode = voice;
-
-      // Breathy whisper layer on each laugh exhale
-      if (this.noiseBuffer) {
-        const breath = this.ctx.createBufferSource();
-        breath.buffer = this.noiseBuffer;
-        const bp = this.ctx.createBiquadFilter();
-        bp.type = 'bandpass';
-        bp.frequency.setValueAtTime(1950, start);
-        bp.Q.setValueAtTime(2.6, start);
-        const bg = this.ctx.createGain();
-        bg.gain.setValueAtTime(0.001, start);
-        bg.gain.linearRampToValueAtTime(syl.gain * 0.52, start + 0.025);
-        bg.gain.exponentialRampToValueAtTime(0.0008, end + 0.14);
-        breath.connect(bp);
-        bp.connect(bg);
-        bg.connect(dest);
-        breath.start(start, Math.random() * 0.8, syl.dur + 0.18);
-        activeNodes.push(breath);
-      }
-    });
-
-    if (lastNode) {
-      (lastNode as AudioScheduledSourceNode).onended = () => onEnded?.();
+  ): { ok: boolean; durationMs: number; stop: () => void; error?: string } {
+    if (!this.ctx || this.ctx.state !== 'running') {
+      return { ok: false, durationMs: 0, stop: () => {}, error: 'AudioContext not running' };
+    }
+    if (!this.femaleLaughBuffer) {
+      void this.preloadFemaleLaugh();
+      return {
+        ok: false,
+        durationMs: 0,
+        stop: () => {},
+        error: 'Loading ./audio/possessed-laugh.mp3...',
+      };
     }
 
-    return () => {
-      activeNodes.forEach((n) => {
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('scare', position);
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.femaleLaughBuffer;
+    src.loop = false;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.92, now);
+
+    src.connect(gain);
+    gain.connect(dest);
+
+    let endedFired = false;
+    src.onended = () => {
+      if (endedFired) return;
+      endedFired = true;
+      onEnded?.();
+    };
+
+    src.start(now);
+
+    const durationMs = Math.ceil(this.femaleLaughBuffer.duration * 1000);
+    return {
+      ok: true,
+      durationMs,
+      stop: () => {
         try {
-          n.onended = null;
-          n.stop();
+          src.onended = null;
+          src.stop();
         } catch {
           // already stopped
         }
-      });
+      },
     };
   }
 
