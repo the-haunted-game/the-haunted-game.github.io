@@ -659,17 +659,25 @@ class AudioSystemImpl {
    */
   public playTelephoneRing(
     position: [number, number, number],
-    durationSec = 3.8,
-    bus: 'env' | 'scare' = 'scare'
+    durationSec = 1.85,
+    bus: 'env' | 'scare' = 'scare',
+    onEnded?: () => void
   ): () => void {
     if (!this.ctx || this.ctx.state !== 'running') return () => {};
     const now = this.ctx.currentTime;
     const dest = this.routeDestination(bus, position);
     const activeNodes: AudioScheduledSourceNode[] = [];
+    let endedFired = false;
+    const notifyEnded = () => {
+      if (endedFired) return;
+      endedFired = true;
+      onEnded?.();
+    };
 
-    // Ring cadence: two clear bursts within durationSec
-    const burstLen = Math.min(1.45, durationSec * 0.4);
+    // Ring cadence: single crisp ring for <=2.5s, or two bursts for longer durations
+    const burstLen = durationSec <= 2.5 ? durationSec : Math.min(1.45, durationSec * 0.4);
     const offsets = durationSec >= 2.6 ? [0, burstLen + 0.55] : [0];
+    let lastOsc: OscillatorNode | null = null;
 
     offsets.forEach((offset) => {
       if (!this.ctx || offset >= durationSec) return;
@@ -706,6 +714,7 @@ class AudioSystemImpl {
         osc.start(start);
         osc.stop(end + 0.03);
         activeNodes.push(osc);
+        lastOsc = osc;
       });
 
       envGain.connect(dest);
@@ -714,9 +723,132 @@ class AudioSystemImpl {
       activeNodes.push(clapper);
     });
 
+    // Attach genuine Web Audio hardware onended callback to the final oscillator
+    if (lastOsc) {
+      (lastOsc as OscillatorNode).onended = notifyEnded;
+    }
+
     return () => {
       activeNodes.forEach((n) => {
         try {
+          n.onended = null;
+          n.stop();
+        } catch {
+          // already stopped
+        }
+      });
+    };
+  }
+
+  /**
+   * Distant, eerie, psychologically unsettling female horror laugh:
+   * Synthesized via female vocal-tract formant filters (F1/F2/F3) fed by a breathy glottal
+   * carrier with subtle pitch instability and airy breath noise, decaying naturally into the
+   * hospital corridor reverb.
+   */
+  public playFemaleCreepyLaugh(
+    position: [number, number, number],
+    onEnded?: () => void
+  ): () => void {
+    if (!this.ctx || this.ctx.state !== 'running') return () => {};
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('scare', position);
+    const activeNodes: AudioScheduledSourceNode[] = [];
+
+    // 5 unsettling descending, slightly irregular hollow laugh syllables trailing into a breathy sigh
+    const syllables = [
+      { t: 0.0, dur: 0.22, f0: 445, gain: 0.28 },
+      { t: 0.28, dur: 0.2, f0: 418, gain: 0.31 },
+      { t: 0.54, dur: 0.21, f0: 382, gain: 0.27 },
+      { t: 0.83, dur: 0.23, f0: 342, gain: 0.22 },
+      { t: 1.15, dur: 0.48, f0: 298, gain: 0.16 },
+    ];
+
+    let lastNode: AudioScheduledSourceNode | null = null;
+
+    syllables.forEach((syl) => {
+      if (!this.ctx) return;
+      const start = now + syl.t;
+      const end = start + syl.dur;
+
+      // Glottal vocal cord source (sawtooth + subtle eerie vibrato)
+      const voice = this.ctx.createOscillator();
+      voice.type = 'sawtooth';
+      voice.frequency.setValueAtTime(syl.f0, start);
+      voice.frequency.exponentialRampToValueAtTime(syl.f0 * 0.88, end);
+
+      const vib = this.ctx.createOscillator();
+      vib.type = 'sine';
+      vib.frequency.setValueAtTime(6.8, start);
+      const vibGain = this.ctx.createGain();
+      vibGain.gain.setValueAtTime(11, start);
+      vib.connect(vibGain);
+      vibGain.connect(voice.frequency);
+
+      // Female vocal formant filter bank (hollow "heh" / "haa" resonance)
+      const f1 = this.ctx.createBiquadFilter();
+      f1.type = 'bandpass';
+      f1.frequency.setValueAtTime(740, start);
+      f1.Q.setValueAtTime(5.5, start);
+
+      const f2 = this.ctx.createBiquadFilter();
+      f2.type = 'bandpass';
+      f2.frequency.setValueAtTime(1520, start);
+      f2.Q.setValueAtTime(6.5, start);
+
+      const f3 = this.ctx.createBiquadFilter();
+      f3.type = 'bandpass';
+      f3.frequency.setValueAtTime(2720, start);
+      f3.Q.setValueAtTime(7.5, start);
+
+      const sylEnv = this.ctx.createGain();
+      sylEnv.gain.setValueAtTime(0.001, start);
+      sylEnv.gain.linearRampToValueAtTime(syl.gain, start + 0.03);
+      sylEnv.gain.exponentialRampToValueAtTime(0.0008, end);
+
+      voice.connect(f1);
+      voice.connect(f2);
+      voice.connect(f3);
+      f1.connect(sylEnv);
+      f2.connect(sylEnv);
+      f3.connect(sylEnv);
+      sylEnv.connect(dest);
+
+      voice.start(start);
+      vib.start(start);
+      voice.stop(end + 0.04);
+      vib.stop(end + 0.04);
+      activeNodes.push(voice, vib);
+      lastNode = voice;
+
+      // Breathy whisper layer on each laugh exhale
+      if (this.noiseBuffer) {
+        const breath = this.ctx.createBufferSource();
+        breath.buffer = this.noiseBuffer;
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(1950, start);
+        bp.Q.setValueAtTime(2.6, start);
+        const bg = this.ctx.createGain();
+        bg.gain.setValueAtTime(0.001, start);
+        bg.gain.linearRampToValueAtTime(syl.gain * 0.52, start + 0.025);
+        bg.gain.exponentialRampToValueAtTime(0.0008, end + 0.14);
+        breath.connect(bp);
+        bp.connect(bg);
+        bg.connect(dest);
+        breath.start(start, Math.random() * 0.8, syl.dur + 0.18);
+        activeNodes.push(breath);
+      }
+    });
+
+    if (lastNode) {
+      (lastNode as AudioScheduledSourceNode).onended = () => onEnded?.();
+    }
+
+    return () => {
+      activeNodes.forEach((n) => {
+        try {
+          n.onended = null;
           n.stop();
         } catch {
           // already stopped

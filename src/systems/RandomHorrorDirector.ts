@@ -191,6 +191,11 @@ export const PRIMARY_ROOM_SCARES: Record<RoomId, PrimaryRoomScareDef> = {
 /** Finite one-time thunderstorm event IDs — thunder never loops endlessly */
 const THUNDER_EVENT_IDS = ['thunder_event_01', 'thunder_event_02', 'thunder_event_03'] as const;
 
+/** Room 01 secondary chained event: plays exactly 5 seconds after telephone audio finishes */
+const ROOM_01_LAUGH_EVENT_ID = 'room_01_female_creepy_laugh';
+const ROOM_01_LAUGH_DELAY_MS = 5_000;
+const ROOM_01_LAUGH_POSITION: [number, number, number] = [-1.8, 1.85, -6.8];
+
 const PRIMARY_DELAY_MIN_MS = 10_000; // 10 seconds minimum active gameplay delay
 const PRIMARY_DELAY_MAX_MS = 15_000; // 15 seconds maximum active gameplay delay
 
@@ -212,6 +217,10 @@ class RandomHorrorDirectorImpl {
   private roomActiveElapsedMs = 0;
   private primaryTargetDelayMs = 12_500;
 
+  // Room 01 post-telephone 5-second pause-safe countdown for room_01_female_creepy_laugh
+  private r01LaughCountdownActive = false;
+  private r01LaughElapsedMs = 0;
+
   private thunderActiveElapsedMs = 0;
   private thunderTargetDelayMs = 58_000;
   private thunderInProgress = false;
@@ -226,6 +235,8 @@ class RandomHorrorDirectorImpl {
     this.lastTickAt = 0;
     this.roomActiveElapsedMs = 0;
     this.primaryTargetDelayMs = this.rollPrimaryDelay();
+    this.r01LaughCountdownActive = false;
+    this.r01LaughElapsedMs = 0;
     this.thunderActiveElapsedMs = 0;
     this.thunderTargetDelayMs = 38_000 + Math.random() * 35_000;
     this.thunderInProgress = false;
@@ -347,6 +358,30 @@ class RandomHorrorDirectorImpl {
           this.primaryTargetDelayMs = this.roomActiveElapsedMs + 2500;
         }
       }
+
+      // 1b. Room 01 ONLY: 5-second pause-safe countdown AFTER room_01_telephone_ring finishes
+      // Also seamlessly resumes if the game was saved & reloaded after telephone completed but before laugh played!
+      if (roomId === 1) {
+        const telStatus = state.getScareEventState('room_01_telephone_ring');
+        const laughStatus = state.getScareEventState(ROOM_01_LAUGH_EVENT_ID);
+        if (telStatus === 'completed' && laughStatus === 'pending') {
+          if (!this.r01LaughCountdownActive) {
+            this.r01LaughCountdownActive = true;
+            this.r01LaughElapsedMs = 0;
+          }
+          this.r01LaughElapsedMs += deltaMs;
+          if (
+            this.r01LaughElapsedMs >= ROOM_01_LAUGH_DELAY_MS &&
+            !this.thunderInProgress &&
+            !horrorAudioManager.isBusy()
+          ) {
+            this.executeRoom01FemaleLaugh('post_telephone_5s_timer');
+          }
+        } else {
+          this.r01LaughCountdownActive = false;
+          this.r01LaughElapsedMs = 0;
+        }
+      }
     }
 
     // 2. Independent Finite One-Time Thunderstorm Events (never repeats the same thunder ID)
@@ -354,6 +389,7 @@ class RandomHorrorDirectorImpl {
     if (
       nextThunderId &&
       !this.thunderInProgress &&
+      !this.r01LaughCountdownActive &&
       !horrorAudioManager.isBusy() &&
       this.roomActiveElapsedMs >= THUNDER_MIN_ROOM_EXPLORE_MS &&
       this.thunderActiveElapsedMs >= this.thunderTargetDelayMs
@@ -473,7 +509,28 @@ class RandomHorrorDirectorImpl {
     state.setScareEventState(def.id, 'executing', false);
 
     // 2. Play synchronized one-time spatial audio
-    const audioRes = horrorAudioManager.playEvent(def.audioEventId, def.position, def.durationMs);
+    // For Room 01 telephone: keep status 'executing' until genuine audio onended fires,
+    // then mark 'completed' & start the exact 5-second countdown for room_01_female_creepy_laugh!
+    const isRoom01Telephone = def.id === 'room_01_telephone_ring';
+    const audioRes = horrorAudioManager.playEvent(
+      def.audioEventId,
+      def.position,
+      def.durationMs,
+      isRoom01Telephone
+        ? () => {
+            const cur = useGameStore.getState();
+            cur.setScareEventState(def.id, 'completed', false);
+            cur.markRoomScareCompleted(def.roomId);
+            logHorrorEvent(def.id, 'COMPLETED', source, def.roomId);
+            this.lastEventTitle = `${def.title} (COMPLETED)`;
+            // Begin exact 5-second active-gameplay countdown AFTER telephone ring genuinely finished
+            if (cur.getScareEventState(ROOM_01_LAUGH_EVENT_ID) === 'pending') {
+              this.r01LaughCountdownActive = true;
+              this.r01LaughElapsedMs = 0;
+            }
+          }
+        : undefined
+    );
     if (!audioRes.ok) {
       // Revert to pending ONLY if audio never started (e.g., AudioContext still suspended)
       state.setScareEventState(def.id, 'pending', false);
@@ -498,11 +555,61 @@ class RandomHorrorDirectorImpl {
       state.showSubtitle(def.subtitle, undefined, 3400);
     }
 
-    // 4. Mark COMPLETED and persist immediately to localStorage
-    state.setScareEventState(def.id, 'completed', false);
-    state.markRoomScareCompleted(def.roomId);
-    logHorrorEvent(def.id, 'COMPLETED', source, def.roomId);
-    this.lastEventTitle = `${def.title} (COMPLETED)`;
+    // 4. Mark COMPLETED & persist immediately for non-chained rooms (Room 01 telephone persists on genuine onended,
+    //    and also persists 'executing' now so even a mid-ring reload promotes it to 'completed' without replaying!)
+    if (isRoom01Telephone) {
+      state.saveProgress();
+    } else {
+      state.setScareEventState(def.id, 'completed', false);
+      state.markRoomScareCompleted(def.roomId);
+      logHorrorEvent(def.id, 'COMPLETED', source, def.roomId);
+      this.lastEventTitle = `${def.title} (COMPLETED)`;
+    }
+    this.lastError = null;
+    return true;
+  }
+
+  /** Room 01 ONLY: One-time distant female creepy laugh, 5 seconds after telephone finishes */
+  private executeRoom01FemaleLaugh(source: string): boolean {
+    const state = useGameStore.getState();
+    const status = state.getScareEventState(ROOM_01_LAUGH_EVENT_ID);
+
+    if (status === 'completed') {
+      logHorrorEvent(ROOM_01_LAUGH_EVENT_ID, 'BLOCKED – ALREADY COMPLETED', source, 1);
+      return false;
+    }
+    if (status === 'executing') {
+      logHorrorEvent(ROOM_01_LAUGH_EVENT_ID, 'BLOCKED – ALREADY EXECUTING', source, 1);
+      return false;
+    }
+
+    state.setScareEventState(ROOM_01_LAUGH_EVENT_ID, 'executing', false);
+
+    const audioRes = horrorAudioManager.playEvent(
+      'ROOM_01_FEMALE_CREEPY_LAUGH',
+      ROOM_01_LAUGH_POSITION,
+      2400,
+      () => {
+        const cur = useGameStore.getState();
+        cur.setScareEventState(ROOM_01_LAUGH_EVENT_ID, 'completed', true);
+        logHorrorEvent(ROOM_01_LAUGH_EVENT_ID, 'COMPLETED', source, 1);
+        this.lastEventTitle = 'Female Creepy Laugh (COMPLETED)';
+      }
+    );
+
+    if (!audioRes.ok) {
+      state.setScareEventState(ROOM_01_LAUGH_EVENT_ID, 'pending', false);
+      this.lastError = audioRes.error ?? 'Audio failed for ROOM_01_FEMALE_CREEPY_LAUGH';
+      logHorrorEvent(ROOM_01_LAUGH_EVENT_ID, 'DEFERRED', source, 1);
+      return false;
+    }
+
+    logHorrorEvent(ROOM_01_LAUGH_EVENT_ID, 'TRIGGERED', source, 1);
+    this.r01LaughCountdownActive = false;
+    this.r01LaughElapsedMs = 0;
+    state.showSubtitle('Someone is laughing softly in the dark corridor...', undefined, 3400);
+    // Persist 'executing' immediately so a mid-laugh reload never replays it
+    state.saveProgress();
     this.lastError = null;
     return true;
   }

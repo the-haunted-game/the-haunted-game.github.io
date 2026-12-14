@@ -4,6 +4,7 @@ import { audioSystem } from './AudioSystem';
 export type HorrorAudioEventId =
   // Room 01 — Reception
   | 'ROOM_01_TELEPHONE_RING'
+  | 'ROOM_01_FEMALE_CREEPY_LAUGH'
   | 'ROOM_01_RECEPTION_BELL'
   | 'ROOM_01_DRAWER_SLAM'
   | 'ROOM_01_MONITOR_STATIC'
@@ -189,7 +190,8 @@ class HorrorAudioManagerImpl {
   public playEvent(
     eventId: HorrorAudioEventId,
     position: [number, number, number],
-    durationMs?: number
+    durationMs?: number,
+    onEnded?: () => void
   ): AudioPlayResult {
     this.attachUserGestureUnlock();
 
@@ -245,14 +247,31 @@ class HorrorAudioManagerImpl {
       switch (eventId) {
         // ==================== ROOM 01 — RECEPTION ====================
         case 'ROOM_01_TELEPHONE_RING': {
-          const ringSec = (durationMs ?? 3800) / 1000;
-          eventDurationMs = ringSec * 1000;
-          const stopRing = audioSystem.playTelephoneRing(position, ringSec, 'scare');
+          const ringSec = (durationMs ?? 1850) / 1000;
+          eventDurationMs = ringSec * 1000 + 250;
+          const stopRing = audioSystem.playTelephoneRing(position, ringSec, 'scare', () => {
+            useGameStore.getState().updateEnvState({ telephoneRinging: false });
+            if (this.currentEvent === 'ROOM_01_TELEPHONE_RING') {
+              this.stopCurrent();
+            }
+            onEnded?.();
+          });
           useGameStore.getState().updateEnvState({ telephoneRinging: true });
           this.activeStopHandle = () => {
             stopRing();
             useGameStore.getState().updateEnvState({ telephoneRinging: false });
           };
+          break;
+        }
+        case 'ROOM_01_FEMALE_CREEPY_LAUGH': {
+          eventDurationMs = 2400;
+          const stopLaugh = audioSystem.playFemaleCreepyLaugh(position, () => {
+            if (this.currentEvent === 'ROOM_01_FEMALE_CREEPY_LAUGH') {
+              this.stopCurrent();
+            }
+            onEnded?.();
+          });
+          this.activeStopHandle = stopLaugh;
           break;
         }
         case 'ROOM_01_RECEPTION_BELL':
