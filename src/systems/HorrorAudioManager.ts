@@ -18,6 +18,7 @@ export type HorrorAudioEventId =
   | 'ROOM_02_CALL_BELL'
   | 'ROOM_02_METAL_IMPACT'
   // Room 03 — Mirror Room
+  | 'ROOM_03_VAMPIRE_MONSTER'
   | 'ROOM_03_GLASS_CRACK'
   | 'ROOM_03_MIRROR_WHISPER'
   | 'ROOM_03_METALLIC_KNOCKS'
@@ -330,6 +331,23 @@ class HorrorAudioManagerImpl {
           break;
 
         // ==================== ROOM 03 — MIRROR ROOM ====================
+        case 'ROOM_03_VAMPIRE_MONSTER': {
+          const vampRes = audioSystem.playVampireMonster(position, () => {
+            if (this.currentEvent === 'ROOM_03_VAMPIRE_MONSTER') {
+              this.stopCurrent();
+            }
+            onEnded?.();
+          });
+          if (!vampRes.ok) {
+            this.currentEvent = null;
+            this.playbackStatus = 'error';
+            this.lastError = vampRes.error ?? 'Failed to play ./audio/the-vampires-monster.mp3';
+            return { ok: false, error: this.lastError };
+          }
+          eventDurationMs = vampRes.durationMs + 400;
+          this.activeStopHandle = vampRes.stop;
+          break;
+        }
         case 'ROOM_03_GLASS_CRACK':
           audioSystem.playGlassCrack(position, 'scare');
           eventDurationMs = 1600;

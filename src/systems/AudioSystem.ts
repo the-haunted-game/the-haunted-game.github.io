@@ -33,6 +33,9 @@ class AudioSystemImpl {
   private femaleLaughBuffer: AudioBuffer | null = null;
   private femaleLaughLoading: Promise<AudioBuffer | null> | null = null;
   private readonly FEMALE_LAUGH_URL = './audio/possessed-laugh.mp3';
+  private vampireMonsterBuffer: AudioBuffer | null = null;
+  private vampireMonsterLoading: Promise<AudioBuffer | null> | null = null;
+  private readonly VAMPIRE_MONSTER_URL = './audio/the-vampires-monster.mp3';
 
   private ambientNodes: AudioNode[] = [];
   private droneGain: GainNode | null = null;
@@ -90,6 +93,7 @@ class AudioSystemImpl {
         this.createNoiseBuffer();
         this.applyVolumes();
         void this.preloadFemaleLaugh();
+        void this.preloadVampireMonster();
       }
       if (this.ctx.state === 'suspended') {
         this.ctx.resume();
@@ -817,6 +821,92 @@ class AudioSystemImpl {
     src.start(now);
 
     const durationMs = Math.ceil(this.femaleLaughBuffer.duration * 1000);
+    return {
+      ok: true,
+      durationMs,
+      stop: () => {
+        try {
+          src.onended = null;
+          src.stop();
+        } catch {
+          // already stopped
+        }
+      },
+    };
+  }
+
+  /** Preload and decode the supplied Room 03 Mirror Room MP3 into a Web Audio buffer */
+  public preloadVampireMonster(): Promise<AudioBuffer | null> {
+    if (this.vampireMonsterBuffer) return Promise.resolve(this.vampireMonsterBuffer);
+    if (this.vampireMonsterLoading) return this.vampireMonsterLoading;
+    if (!this.ctx) return Promise.resolve(null);
+
+    const ctx = this.ctx;
+    this.vampireMonsterLoading = fetch(this.VAMPIRE_MONSTER_URL)
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status} loading ${this.VAMPIRE_MONSTER_URL}`);
+        }
+        return res.arrayBuffer();
+      })
+      .then((arr) => ctx.decodeAudioData(arr))
+      .then((decoded) => {
+        this.vampireMonsterBuffer = decoded;
+        this.vampireMonsterLoading = null;
+        return decoded;
+      })
+      .catch((err) => {
+        console.error('[AudioSystem] Failed to load the-vampires-monster.mp3:', err);
+        this.vampireMonsterLoading = null;
+        return null;
+      });
+
+    return this.vampireMonsterLoading;
+  }
+
+  /**
+   * Plays the supplied Room 03 horror audio (./audio/the-vampires-monster.mp3) directly
+   * with 3D spatial positioning, non-looping playback, and genuine hardware onended callback.
+   */
+  public playVampireMonster(
+    position: [number, number, number],
+    onEnded?: () => void
+  ): { ok: boolean; durationMs: number; stop: () => void; error?: string } {
+    if (!this.ctx || this.ctx.state !== 'running') {
+      return { ok: false, durationMs: 0, stop: () => {}, error: 'AudioContext not running' };
+    }
+    if (!this.vampireMonsterBuffer) {
+      void this.preloadVampireMonster();
+      return {
+        ok: false,
+        durationMs: 0,
+        stop: () => {},
+        error: 'Loading ./audio/the-vampires-monster.mp3...',
+      };
+    }
+
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('scare', position);
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.vampireMonsterBuffer;
+    src.loop = false;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.95, now);
+
+    src.connect(gain);
+    gain.connect(dest);
+
+    let endedFired = false;
+    src.onended = () => {
+      if (endedFired) return;
+      endedFired = true;
+      onEnded?.();
+    };
+
+    src.start(now);
+
+    const durationMs = Math.ceil(this.vampireMonsterBuffer.duration * 1000);
     return {
       ok: true,
       durationMs,

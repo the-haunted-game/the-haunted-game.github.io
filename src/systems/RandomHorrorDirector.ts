@@ -78,17 +78,16 @@ export const PRIMARY_ROOM_SCARES: Record<RoomId, PrimaryRoomScareDef> = {
     },
   },
   3: {
-    id: 'room_03_mirror_distortion',
+    id: 'room_03_vampire_sound',
     roomId: 3,
-    title: 'Mirror Surface Distortion',
+    title: 'Mirror Room Vampire Monster Scare',
     category: 'cinematic',
-    audioEventId: 'ROOM_03_MIRROR_WHISPER',
-    durationMs: 2400,
+    audioEventId: 'ROOM_03_VAMPIRE_MONSTER',
     position: [5.1, 1.75, -29.0],
-    subtitle: 'The mirror rippled as if something pressed against the glass.',
+    subtitle: 'The mirror rippled as something snarled from behind the glass.',
     onVisualEffect: () => {
       useGameStore.getState().updateEnvState({ mirrorDistortion: true });
-      window.setTimeout(() => useGameStore.getState().updateEnvState({ mirrorDistortion: false }), 2400);
+      window.setTimeout(() => useGameStore.getState().updateEnvState({ mirrorDistortion: false }), 3200);
     },
   },
   4: {
