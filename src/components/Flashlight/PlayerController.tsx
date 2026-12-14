@@ -10,11 +10,13 @@ import { audioSystem } from '../../systems/AudioSystem';
 import { horrorDirector } from '../../systems/HorrorDirector';
 import { jumpScareManager } from '../../systems/JumpScareManager';
 import { pointerLockManager } from '../../systems/PointerLockManager';
+import { detectTouchDevice, mobileInputController } from '../../systems/MobileInputController';
 import { RoomId } from '../../types/horror';
 
 const WALK_SPEED = 3.2;
 const RUN_SPEED = 5.4;
 const EYE_HEIGHT = 1.65;
+const WORLD_UP = new THREE.Vector3(0, 1, 0);
 
 export const PlayerController: React.FC = () => {
   const { camera, gl, scene } = useThree();
@@ -37,17 +39,18 @@ export const PlayerController: React.FC = () => {
   const rightOffsetVec = useRef(new THREE.Vector3());
   const smoothLookVel = useRef({ yaw: 0, pitch: 0 });
   const currentVel = useRef({ x: 0, z: 0 });
-  const isTouchDeviceRef = useRef(
-    typeof window !== 'undefined' &&
-      ('ontouchstart' in window || navigator.maxTouchPoints > 0)
-  );
+  const isTouchDeviceRef = useRef(detectTouchDevice());
 
   useEffect(() => {
     scene.add(flashTargetRef.current);
+    mobileInputController.setStartupFlag('cameraReady', Boolean(camera));
+    mobileInputController.setStartupFlag('playerControllerReady', true);
     return () => {
       scene.remove(flashTargetRef.current);
+      mobileInputController.setStartupFlag('cameraReady', false);
+      mobileInputController.setStartupFlag('playerControllerReady', false);
     };
-  }, [scene]);
+  }, [scene, camera]);
 
   const lastInteractAt = useRef(0);
 
@@ -317,15 +320,14 @@ export const PlayerController: React.FC = () => {
       state.inspectedDocument || state.activePuzzleId || state.showJournal
     );
 
-    // Smooth touch camera rotation using consecutive pointer deltas (no Pointer Lock needed)
+    // Smooth touch camera rotation from centralized MobileInputController (no Pointer Lock needed)
     if (!modalOpen) {
-      const lookSens = 0.0052 * state.settings.mouseSensitivity;
-      if (playerRuntime.mobileInput.lookDeltaX !== 0 || playerRuntime.mobileInput.lookDeltaY !== 0) {
+      const lookSens = 0.0055 * state.settings.mouseSensitivity;
+      const { dx: camDx, dy: camDy } = mobileInputController.consumeCameraDeltas();
+      if (camDx !== 0 || camDy !== 0) {
         // Swipe right (+dx) -> turn right (-yaw); Swipe up (-dy) -> look up (+pitch)
-        smoothLookVel.current.yaw -= playerRuntime.mobileInput.lookDeltaX * lookSens;
-        smoothLookVel.current.pitch -= playerRuntime.mobileInput.lookDeltaY * lookSens;
-        playerRuntime.mobileInput.lookDeltaX = 0;
-        playerRuntime.mobileInput.lookDeltaY = 0;
+        smoothLookVel.current.yaw -= camDx * lookSens;
+        smoothLookVel.current.pitch -= camDy * lookSens;
       }
 
       if (Math.abs(smoothLookVel.current.yaw) > 0.0001 || Math.abs(smoothLookVel.current.pitch) > 0.0001) {
@@ -343,8 +345,7 @@ export const PlayerController: React.FC = () => {
     } else {
       smoothLookVel.current.yaw = 0;
       smoothLookVel.current.pitch = 0;
-      playerRuntime.mobileInput.lookDeltaX = 0;
-      playerRuntime.mobileInput.lookDeltaY = 0;
+      mobileInputController.consumeCameraDeltas();
     }
 
     let moveForward = 0;
@@ -355,22 +356,30 @@ export const PlayerController: React.FC = () => {
       if (keys.current['KeyD'] || keys.current['ArrowRight']) moveRight += 1;
       if (keys.current['KeyA'] || keys.current['ArrowLeft']) moveRight -= 1;
 
-      moveForward += playerRuntime.mobileInput.moveY;
-      moveRight += playerRuntime.mobileInput.moveX;
+      moveForward += mobileInputController.movement.moveForward;
+      moveRight += mobileInputController.movement.moveRight;
     }
 
     const inputMag = Math.hypot(moveForward, moveRight);
     const moving = inputMag > 0.05;
     const running =
       moving &&
-      (keys.current['ShiftLeft'] || keys.current['ShiftRight'] || playerRuntime.mobileInput.running);
+      (keys.current['ShiftLeft'] || keys.current['ShiftRight'] || mobileInputController.movement.running);
 
     const speed = running ? RUN_SPEED : WALK_SPEED;
 
-    const sinY = Math.sin(playerRuntime.rotation.yaw);
-    const cosY = Math.cos(playerRuntime.rotation.yaw);
-    forwardVec.current.set(-sinY, 0, -cosY);
-    rightVec.current.set(cosY, 0, -sinY);
+    // Apply camera orientation FIRST so world-space horizontal forward/right match exact view direction
+    euler.current.set(playerRuntime.rotation.pitch, playerRuntime.rotation.yaw, 0, 'YXZ');
+    camera.quaternion.setFromEuler(euler.current);
+
+    camera.getWorldDirection(forwardVec.current);
+    forwardVec.current.y = 0;
+    if (forwardVec.current.lengthSq() > 0.0001) {
+      forwardVec.current.normalize();
+    } else {
+      forwardVec.current.set(-Math.sin(playerRuntime.rotation.yaw), 0, -Math.cos(playerRuntime.rotation.yaw));
+    }
+    rightVec.current.crossVectors(forwardVec.current, WORLD_UP).normalize();
 
     let dx = forwardVec.current.x * moveForward + rightVec.current.x * moveRight;
     let dz = forwardVec.current.z * moveForward + rightVec.current.z * moveRight;
@@ -391,6 +400,8 @@ export const PlayerController: React.FC = () => {
       currentVel.current.x = 0;
       currentVel.current.z = 0;
     }
+
+    mobileInputController.recordFinalWorldMovement(currentVel.current.x, currentVel.current.z);
 
     const resolved = collisionSystem.resolveMovement(
       playerRuntime.position.x,

@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useGameStore, playerRuntime } from '../../store/gameStore';
 import { ROOMS_METADATA } from '../../data/roomsData';
+import { mobileInputController } from '../../systems/MobileInputController';
 
 const STATUS_STEPS = [
   { pct: 18, text: 'UNLOCKING ST. JUDE ASYLUM GATES...' },
@@ -27,6 +28,7 @@ export const LoadingScreen: React.FC = () => {
       } else {
         clearInterval(interval);
         playerRuntime.resetPosition = true;
+        mobileInputController.resetAll();
         useGameStore.setState({
           levelBanner: {
             name: ROOMS_METADATA[1].name,

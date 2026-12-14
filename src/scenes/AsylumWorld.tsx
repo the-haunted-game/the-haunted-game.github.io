@@ -7,6 +7,7 @@ import { DustParticles } from '../components/Interactions/InteractiveProps';
 import { TenRoomsWorld } from './TenRoomsWorld';
 import { textureGenerator } from '../systems/TextureGenerator';
 import { lightingController } from '../systems/LightingController';
+import { mobileInputController } from '../systems/MobileInputController';
 
 /** Darker Cinematic Atmospheric Fog & Dim Room-Specific Ambient Lighting */
 const CinematicAtmosphere: React.FC = () => {
@@ -73,6 +74,7 @@ export const AsylumWorld: React.FC = () => {
       useGameStore.getState().updateSettings({ graphicsQuality: 'low' });
     }
     return () => {
+      mobileInputController.setStartupFlag('rendererReady', false);
       textureGenerator.disposeAll();
     };
   }, [isMobile]);
@@ -89,6 +91,9 @@ export const AsylumWorld: React.FC = () => {
       <Canvas
         shadows={!isMobile && quality !== 'low'}
         dpr={dpr}
+        onCreated={() => {
+          mobileInputController.setStartupFlag('rendererReady', true);
+        }}
         camera={{
           fov: isMobile ? 76 : 72,
           near: 0.1,

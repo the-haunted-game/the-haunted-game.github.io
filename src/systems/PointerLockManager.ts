@@ -1,4 +1,5 @@
 import { useGameStore } from '../store/gameStore';
+import { detectTouchDevice } from './MobileInputController';
 
 /**
  * Centralized PointerLockManager:
@@ -82,6 +83,9 @@ class PointerLockManagerImpl {
    * Pass `allowDuringStart = true` when called synchronously from the Start / Play Again click.
    */
   public requestLock(allowDuringStart = false): void {
+    // CRITICAL: Never invoke desktop Pointer Lock on mobile/touch browsers
+    if (detectTouchDevice()) return;
+
     const target = this.canvas ?? document.body;
     if (!target) return;
     if (this.isLocked() || this.pendingLock) return;

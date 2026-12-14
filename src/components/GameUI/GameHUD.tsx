@@ -15,6 +15,7 @@ import { useGameStore } from '../../store/gameStore';
 import { ROOMS_METADATA } from '../../data/roomsData';
 import { audioSystem } from '../../systems/AudioSystem';
 import { pointerLockManager } from '../../systems/PointerLockManager';
+import { detectTouchDevice } from '../../systems/MobileInputController';
 import { MobileControls } from './MobileControls';
 import { PuzzleModal } from '../Interactions/PuzzleModal';
 import { JournalModal } from '../Interactions/JournalModal';
@@ -43,12 +44,8 @@ export const GameHUD: React.FC = () => {
   const settings = useGameStore((s) => s.settings);
   const updateSettings = useGameStore((s) => s.updateSettings);
 
-  const [isTouchDevice, setIsTouchDevice] = useState(false);
-
-  useEffect(() => {
-    const touch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-    setIsTouchDevice(touch);
-  }, []);
+  // Synchronous touch detection so MobileControls mount immediately on first playable frame
+  const [isTouchDevice] = useState<boolean>(() => detectTouchDevice());
 
   const showMobileUI = isTouchDevice || settings.forceMobileControls;
   const anyModalOpen = Boolean(inspectedDocument || activePuzzleId || showJournal);
