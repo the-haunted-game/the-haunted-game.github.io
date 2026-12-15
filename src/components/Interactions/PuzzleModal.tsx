@@ -208,7 +208,7 @@ export const PuzzleModal: React.FC = () => {
                 </button>
               )}
             </div>
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className={`grid gap-2.5 ${validOptions.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
               {validOptions.map((opt) => {
                 const idx = sequence.indexOf(opt);
                 const wireColor = opt.startsWith('RED-')
@@ -269,16 +269,20 @@ export const PuzzleModal: React.FC = () => {
           <p className="mt-4 text-xs text-[#e04848] font-inter">{errorMsg}</p>
         )}
 
-        {/* Optional Progressive 3-Tier Hints (Rooms 01, 03, 06, 09) or Existing Discovery-Gated Hint */}
+        {/* Progressive 3-Level Hint System (Available Across All 11 Rooms) */}
         <div className="mt-5 pt-4 border-t border-[#1f1a1a] space-y-3">
           {progressiveHints ? (
             <div className="space-y-2">
               {hintStep > 0 && (
                 <div className="space-y-1.5">
                   {progressiveHints.slice(0, hintStep).map((h, idx) => (
-                    <p key={idx} className="text-xs text-[#d4c298] italic leading-relaxed">
-                      <span className="font-cinzel not-italic text-[10px] tracking-[0.16em] text-[#a88c48] mr-1.5">
-                        HINT {idx + 1}:
+                    <p key={idx} className="text-xs text-[#d4c298] leading-relaxed">
+                      <span className="font-cinzel text-[10px] tracking-[0.16em] text-[#d4af37] mr-1.5">
+                        {idx === 0
+                          ? 'HINT 1 (WHERE TO LOOK):'
+                          : idx === 1
+                            ? 'HINT 2 (CLUES TO CONNECT):'
+                            : 'HINT 3 (HOW TO SOLVE):'}
                       </span>
                       {h}
                     </p>
@@ -289,10 +293,14 @@ export const PuzzleModal: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => updateRoomPuzzleProgress(roomKey, { hintStep: hintStep + 1 })}
-                  className="text-[11px] font-cinzel tracking-[0.2em] text-[#d4af37] hover:text-[#f0d882] inline-flex items-center gap-1.5 uppercase cursor-pointer"
+                  className="text-[11px] font-cinzel tracking-[0.18em] text-[#d4af37] hover:text-[#f0d882] inline-flex items-center gap-1.5 uppercase cursor-pointer"
                 >
                   <HelpCircle className="w-3.5 h-3.5" />
-                  Reveal Optional Hint {hintStep + 1} / {progressiveHints.length}
+                  {hintStep === 0
+                    ? 'Show Hint 1 / 3 — Where to Investigate'
+                    : hintStep === 1
+                      ? 'Show Hint 2 / 3 — Which Clues to Connect'
+                      : 'Show Hint 3 / 3 — How to Solve'}
                 </button>
               )}
             </div>
