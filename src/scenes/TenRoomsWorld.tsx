@@ -2,8 +2,10 @@ import React, { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ROOMS_METADATA } from '../data/roomsData';
-import { useGameStore } from '../store/gameStore';
+import { playerRuntime, useGameStore } from '../store/gameStore';
 import { textureGenerator } from '../systems/TextureGenerator';
+import { audioSystem } from '../systems/AudioSystem';
+import { horrorAudioManager } from '../systems/HorrorAudioManager';
 import {
   BloodDecal,
   DocumentProp,
@@ -82,6 +84,74 @@ const RockingChair: React.FC<{ position: [number, number, number] }> = ({ positi
   );
 };
 
+/**
+ * Room 10 — The Conjuring: MISS ME
+ * Renders the hand-painted, dripping dark-red blood "MISS ME" message physically on the East wall
+ * and triggers the one-time ./audio/freesound_community.mp3 scare ONLY when the player explores
+ * inside Room 10 and discovers/looks directly at the blood writing (NEVER on room entry!).
+ */
+const MissMeBloodWall: React.FC = () => {
+  const missMeTex = useMemo(() => textureGenerator.getBloodMissMeTexture(), []);
+  const wallPos: [number, number, number] = [5.31, 1.98, -128.0];
+  const checkTimer = useRef(0);
+
+  // Ensure freesound_community.mp3 is preloaded when Room 10 mounts
+  React.useEffect(() => {
+    void audioSystem.preloadMissMeScare();
+  }, []);
+
+  useFrame((_, rawDelta) => {
+    checkTimer.current += Math.min(rawDelta, 0.05);
+    if (checkTimer.current < 0.1) return;
+    checkTimer.current = 0;
+
+    const state = useGameStore.getState();
+    if (
+      state.phase !== 'playing' ||
+      state.currentLevel !== 10 ||
+      state.inspectedDocument ||
+      state.activePuzzleId ||
+      state.showJournal ||
+      state.roomScaresCompleted.room_10 ||
+      state.getScareEventState('room_10_miss_me_wall_audio') !== 'pending'
+    ) {
+      return;
+    }
+
+    // Require player to have walked into the room (not right at doorway)
+    const px = playerRuntime.position.x;
+    const pz = playerRuntime.position.z;
+    if (pz > -122.4) return;
+
+    const toWallX = wallPos[0] - px;
+    const toWallZ = wallPos[2] - pz;
+    const dist = Math.hypot(toWallX, toWallZ);
+    if (dist > 6.6 || dist < 0.2) return;
+
+    // Check player gaze direction toward the MISS ME wall
+    const dirX = toWallX / dist;
+    const dirZ = toWallZ / dist;
+    const dot = dirX * playerRuntime.lookDirection.x + dirZ * playerRuntime.lookDirection.z;
+
+    if (dot >= 0.58) {
+      horrorAudioManager.triggerRoom10MissMeScare(wallPos, 'miss_me_wall_gaze_discovery');
+    }
+  });
+
+  return (
+    <mesh position={wallPos} rotation={[0, -Math.PI / 2, 0]}>
+      <planeGeometry args={[3.6, 1.8]} />
+      <meshStandardMaterial
+        map={missMeTex}
+        transparent
+        depthWrite={false}
+        roughness={0.28}
+        metalness={0.08}
+      />
+    </mesh>
+  );
+};
+
 export const TenRoomsWorld: React.FC = () => {
   const currentLevel = useGameStore((s) => s.currentLevel);
   const graphicsQuality = useGameStore((s) => s.settings.graphicsQuality);
@@ -91,33 +161,33 @@ export const TenRoomsWorld: React.FC = () => {
   // Room-based streaming: mount only current room + immediate neighbors (cuts GPU load & draw calls by ~70%)
   const isRoomActive = (id: number) => Math.abs(id - currentLevel) <= 1;
 
-  const wallTex = useMemo(() => textureGenerator.getHospitalWall(18, 1), []);
-  const floorTex = useMemo(() => textureGenerator.getHospitalFloor(6, 42), []);
-  const ceilTex = useMemo(() => textureGenerator.getCeilingTiles(4, 36), []);
+  const wallTex = useMemo(() => textureGenerator.getHospitalWall(20, 1), []);
+  const floorTex = useMemo(() => textureGenerator.getHospitalFloor(6, 46), []);
+  const ceilTex = useMemo(() => textureGenerator.getCeilingTiles(4, 40), []);
   const rustTex = useMemo(() => textureGenerator.getBasementRust(6, 2), []);
 
   const H = 3.9;
-  const roomIds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+  const roomIds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as const;
 
   return (
     <group>
-      {/* Continuous 10-Room Floor, Ceiling & Outer Walls (z: +6 down to -138) */}
-      <mesh position={[0, 0, -66]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[11.2, 145]} />
+      {/* Continuous 11-Room Floor, Ceiling & Outer Walls (z: +6 down to -152) */}
+      <mesh position={[0, 0, -73]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[11.2, 159]} />
         <meshStandardMaterial map={floorTex} roughness={0.34} metalness={0.18} />
       </mesh>
-      <mesh position={[0, H, -66]} rotation={[Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[11.2, 145]} />
+      <mesh position={[0, H, -73]} rotation={[Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[11.2, 159]} />
         <meshStandardMaterial map={ceilTex} roughness={0.95} />
       </mesh>
 
       {/* Outer West & East Walls */}
-      <mesh position={[-5.5, H / 2, -66]} receiveShadow>
-        <boxGeometry args={[0.3, H, 145]} />
+      <mesh position={[-5.5, H / 2, -73]} receiveShadow>
+        <boxGeometry args={[0.3, H, 159]} />
         <meshStandardMaterial map={wallTex} roughness={0.88} />
       </mesh>
-      <mesh position={[5.5, H / 2, -66]} receiveShadow>
-        <boxGeometry args={[0.3, H, 145]} />
+      <mesh position={[5.5, H / 2, -73]} receiveShadow>
+        <boxGeometry args={[0.3, H, 159]} />
         <meshStandardMaterial map={wallTex} roughness={0.88} />
       </mesh>
       {/* South Back Wall (z = +6) */}
@@ -126,13 +196,13 @@ export const TenRoomsWorld: React.FC = () => {
         <meshStandardMaterial map={wallTex} roughness={0.88} />
       </mesh>
 
-      {/* Dividing Walls, Doors & Overhead Constant-Safe Lights for all 10 Rooms */}
+      {/* Dividing Walls, Doors & Overhead Constant-Safe Lights for all 11 Rooms */}
       {roomIds.map((id) => {
         const m = ROOMS_METADATA[id];
-        const doorZ = id === 10 ? -137.4 : m.zEnd;
+        const doorZ = id === 11 ? -151.4 : m.zEnd;
         const midZ = (m.zStart + m.zEnd) / 2;
         const doorVariant =
-          id === 10 ? 'exit' : id === 6 || id === 7 || id === 9 ? 'steel' : 'wood';
+          id === 11 ? 'exit' : id === 6 || id === 7 || id === 9 ? 'steel' : 'wood';
 
         return (
           <group key={id}>
@@ -158,8 +228,8 @@ export const TenRoomsWorld: React.FC = () => {
 
             <HorrorDoor doorId={m.doorId} position={[0, 0, doorZ]} variant={doorVariant} />
 
-            {/* Streamed Atmospheric Room Lights (only active rooms have PointLights; 1 light on low quality) */}
-            {isRoomActive(id) && (
+            {/* Streamed Atmospheric Room Lights (Room 10 kept very dark so flashlight reveals MISS ME) */}
+            {isRoomActive(id) && id !== 10 && (
               <>
                 <FlickeringLight
                   position={[0, H - 0.1, isLowQuality ? midZ : midZ + 2.8]}
@@ -179,7 +249,7 @@ export const TenRoomsWorld: React.FC = () => {
                 )}
               </>
             )}
-            {(id === 1 || id === 5 || id === 6 || id === 10) && isRoomActive(id) && (
+            {(id === 1 || id === 5 || id === 6 || id === 11) && isRoomActive(id) && (
               <group position={[5.25, 2.5, doorZ + 1.2]}>
                 <mesh>
                   <boxGeometry args={[0.14, 0.22, 0.14]} />
@@ -569,28 +639,96 @@ export const TenRoomsWorld: React.FC = () => {
       </group>
       )}
 
-      {/* ==================== ROOM 10: THE FINAL CORRIDOR (z: -120 to -138) ==================== */}
+      {/* ==================== ROOM 10: THE CONJURING — MISS ME (z: -120 to -134) ==================== */}
       {isRoomActive(10) && (
+        <group>
+          {/* Hand-painted dark-red blood "MISS ME" message physically attached to East wall */}
+          <MissMeBloodWall />
+
+          {/* Dried blood pool & splatters beneath the MISS ME wall */}
+          <BloodDecal position={[4.55, 0.015, -128.0]} scale={1.55} />
+          <BloodDecal position={[4.25, 0.015, -126.4]} scale={0.75} />
+
+          {/* Tilted Antique Abandoned Wooden Wardrobe along West Wall */}
+          <group position={[-4.65, 1.15, -125.2]} rotation={[0, 0.14, 0.03]}>
+            <mesh>
+              <boxGeometry args={[0.85, 2.3, 1.75]} />
+              <meshStandardMaterial color="#1f1712" roughness={0.92} />
+            </mesh>
+            {/* Half-open crooked wardrobe door */}
+            <mesh position={[0.52, 0, 0.42]} rotation={[0, -0.58, 0]}>
+              <boxGeometry args={[0.06, 2.18, 0.82]} />
+              <meshStandardMaterial color="#19120e" roughness={0.92} />
+            </mesh>
+          </group>
+
+          {/* Overturned Heavy Wooden Table & Broken Chair */}
+          <group position={[-2.7, 0.48, -129.6]} rotation={[0.42, 0.35, 1.18]}>
+            <mesh>
+              <boxGeometry args={[1.45, 0.08, 0.88]} />
+              <meshStandardMaterial color="#261c15" roughness={0.92} />
+            </mesh>
+            {[
+              [-0.62, -0.4, -0.34],
+              [0.62, -0.4, -0.34],
+              [-0.62, -0.4, 0.34],
+              [0.62, -0.4, 0.34],
+            ].map(([lx, ly, lz], idx) => (
+              <mesh key={idx} position={[lx, ly, lz]}>
+                <boxGeometry args={[0.07, 0.78, 0.07]} />
+                <meshStandardMaterial color="#1d1510" roughness={0.94} />
+              </mesh>
+            ))}
+          </group>
+
+          {/* Fallen Crooked Wooden Chair near South-East corner */}
+          <group position={[2.6, 0.26, -123.5]} rotation={[1.38, -0.6, 0.25]}>
+            <mesh>
+              <boxGeometry args={[0.48, 0.06, 0.46]} />
+              <meshStandardMaterial color="#241a13" roughness={0.92} />
+            </mesh>
+            <mesh position={[0, 0.38, -0.21]}>
+              <boxGeometry args={[0.46, 0.7, 0.06]} />
+              <meshStandardMaterial color="#201711" roughness={0.92} />
+            </mesh>
+          </group>
+
+          {/* Crooked Shattered Portrait Frame on West Wall */}
+          <group position={[-5.3, 1.9, -129.8]} rotation={[0, Math.PI / 2, -0.18]}>
+            <mesh>
+              <boxGeometry args={[0.92, 1.18, 0.05]} />
+              <meshStandardMaterial color="#1a1410" roughness={0.88} />
+            </mesh>
+            <mesh position={[0, 0, 0.03]}>
+              <planeGeometry args={[0.76, 1.02]} />
+              <meshStandardMaterial color="#0e0d0c" roughness={0.95} />
+            </mesh>
+          </group>
+        </group>
+      )}
+
+      {/* ==================== ROOM 11: THE FINAL CORRIDOR (z: -134 to -152) ==================== */}
+      {isRoomActive(11) && (
       <group>
-        <WallWriting text="409 • 1974 • ELENA" position={[-5.25, 2.0, -128.0]} rotation={[0, Math.PI / 2, 0]} scale={[3.4, 1.1, 1]} />
-        <WallWriting text="IT FOLLOWS YOU" position={[5.25, 2.0, -131.5]} rotation={[0, -Math.PI / 2, 0]} scale={[3.4, 1.1, 1]} />
-        {[-123, -127, -131, -135].map((bz, i) => (
+        <WallWriting text="409 • 1974 • ELENA" position={[-5.25, 2.0, -142.0]} rotation={[0, Math.PI / 2, 0]} scale={[3.4, 1.1, 1]} />
+        <WallWriting text="IT FOLLOWS YOU" position={[5.25, 2.0, -145.5]} rotation={[0, -Math.PI / 2, 0]} scale={[3.4, 1.1, 1]} />
+        {[-137, -141, -145, -149].map((bz, i) => (
           <BloodDecal key={i} position={[i % 2 === 0 ? -0.4 : 0.4, 0.015, bz]} scale={1.3} />
         ))}
         {/* Engraved Brass Testament Plaque on West Wall */}
-        <mesh position={[-5.28, 1.55, -128.0]} rotation={[0, Math.PI / 2, 0]}>
+        <mesh position={[-5.28, 1.55, -142.0]} rotation={[0, Math.PI / 2, 0]}>
           <boxGeometry args={[0.92, 0.48, 0.05]} />
           <meshStandardMaterial color="#8a7240" metalness={0.82} roughness={0.36} />
         </mesh>
-        {/* Secret Recessed Wall Panel on East Wall (Optional Hint R10) */}
-        <mesh position={[5.28, 0.95, -124.2]}>
+        {/* Secret Recessed Wall Panel on East Wall (Optional Hint R11) */}
+        <mesh position={[5.28, 0.95, -138.2]}>
           <boxGeometry args={[0.08, 0.46, 0.46]} />
           <meshStandardMaterial color="#382222" metalness={0.6} roughness={0.6} />
         </mesh>
-        <PuzzlePedestal puzzleId="puzzle_room_10" position={[3.6, 1.2, -133.5]} color="#cc2222" />
-        <GatedKeyPickup itemId="key_room_10" puzzleId="puzzle_room_10" position={[3.35, 1.5, -133.5]} />
+        <PuzzlePedestal puzzleId="puzzle_room_10" position={[3.6, 1.2, -147.5]} color="#cc2222" />
+        <GatedKeyPickup itemId="key_room_10" puzzleId="puzzle_room_10" position={[3.35, 1.5, -147.5]} />
         {/* Cold Moonlight beyond the Final Exit Door */}
-        <pointLight position={[0, 2.2, -138.6]} color="#a6cde0" intensity={3.4} distance={10} />
+        <pointLight position={[0, 2.2, -152.6]} color="#a6cde0" intensity={3.4} distance={10} />
       </group>
       )}
     </group>

@@ -498,10 +498,10 @@ export const PlayerController: React.FC = () => {
 
       if (state.isRunning !== running) state.setIsRunning(running);
 
-      // Detect which of the 10 rooms the player is in by Z coordinate
+      // Detect which of the 11 rooms the player is in by Z coordinate
       const pz = playerRuntime.position.z;
       let detectedRoom: RoomId = 1;
-      for (const r of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as RoomId[]) {
+      for (const r of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as RoomId[]) {
         const meta = ROOMS_METADATA[r];
         if (pz <= meta.zStart && pz >= meta.zEnd) {
           detectedRoom = r;

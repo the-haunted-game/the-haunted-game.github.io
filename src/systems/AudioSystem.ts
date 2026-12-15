@@ -40,6 +40,10 @@ class AudioSystemImpl {
   private roboticJumpscareBuffer: AudioBuffer | null = null;
   private roboticJumpscareLoading: Promise<AudioBuffer | null> | null = null;
   private readonly ROBOTIC_JUMPSCARE_URL = './audio/robotic_jumpscare.mp3';
+  private missMeBuffer: AudioBuffer | null = null;
+  private missMeLoading: Promise<AudioBuffer | null> | null = null;
+  private activeMissMeStop: (() => void) | null = null;
+  private readonly MISS_ME_URL = './audio/freesound_community.mp3';
 
   // Dedicated singleton streaming audio player for Room 06 — Basement (kiravale-horror.mp3, 2:24)
   private room06Audio: HTMLAudioElement | null = null;
@@ -106,6 +110,7 @@ class AudioSystemImpl {
         void this.preloadFemaleLaugh();
         void this.preloadVampireMonster();
         void this.preloadRoboticJumpscare();
+        void this.preloadMissMeScare();
       }
       if (this.ctx.state === 'suspended') {
         this.ctx.resume();
@@ -1173,6 +1178,106 @@ class AudioSystemImpl {
           // already stopped
         }
       },
+    };
+  }
+
+  /** Preload and decode the supplied Room 10 MISS ME scare MP3 into a Web Audio buffer */
+  public preloadMissMeScare(): Promise<AudioBuffer | null> {
+    if (this.missMeBuffer) return Promise.resolve(this.missMeBuffer);
+    if (this.missMeLoading) return this.missMeLoading;
+    if (!this.ctx) return Promise.resolve(null);
+
+    const ctx = this.ctx;
+    this.missMeLoading = fetch(this.MISS_ME_URL)
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status} loading ${this.MISS_ME_URL}`);
+        }
+        return res.arrayBuffer();
+      })
+      .then((arr) => ctx.decodeAudioData(arr))
+      .then((decoded) => {
+        this.missMeBuffer = decoded;
+        this.missMeLoading = null;
+        return decoded;
+      })
+      .catch((err) => {
+        console.error('[AudioSystem] Failed to load freesound_community.mp3:', err);
+        this.missMeLoading = null;
+        return null;
+      });
+
+    return this.missMeLoading;
+  }
+
+  /**
+   * Plays the supplied Room 10 MISS ME scare MP3 (./audio/freesound_community.mp3, ~5s)
+   * directly with 3D spatial positioning, single-instance guard, non-looping playback, and onended.
+   */
+  public playMissMeScare(
+    position: [number, number, number],
+    onEnded?: () => void
+  ): { ok: boolean; durationMs: number; stop: () => void; error?: string } {
+    if (!this.ctx || this.ctx.state !== 'running') {
+      return { ok: false, durationMs: 0, stop: () => {}, error: 'AudioContext not running' };
+    }
+    if (!this.missMeBuffer) {
+      void this.preloadMissMeScare();
+      return {
+        ok: false,
+        durationMs: 0,
+        stop: () => {},
+        error: 'Loading ./audio/freesound_community.mp3...',
+      };
+    }
+
+    if (this.activeMissMeStop) {
+      this.activeMissMeStop();
+      this.activeMissMeStop = null;
+    }
+
+    const now = this.ctx.currentTime;
+    const dest = this.routeDestination('scare', position);
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.missMeBuffer;
+    src.loop = false;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.95, now);
+
+    src.connect(gain);
+    gain.connect(dest);
+
+    let endedFired = false;
+    const stopFn = () => {
+      try {
+        src.onended = null;
+        src.stop();
+      } catch {
+        // already stopped
+      }
+      if (this.activeMissMeStop === stopFn) {
+        this.activeMissMeStop = null;
+      }
+    };
+    this.activeMissMeStop = stopFn;
+
+    src.onended = () => {
+      if (this.activeMissMeStop === stopFn) {
+        this.activeMissMeStop = null;
+      }
+      if (endedFired) return;
+      endedFired = true;
+      onEnded?.();
+    };
+
+    src.start(now);
+
+    const durationMs = Math.ceil(this.missMeBuffer.duration * 1000);
+    return {
+      ok: true,
+      durationMs,
+      stop: stopFn,
     };
   }
 

@@ -1,6 +1,6 @@
 export type GamePhase = 'intro' | 'loading' | 'transition' | 'playing' | 'paused' | 'ending';
 
-export type RoomId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+export type RoomId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
 
 export type RoomKey =
   | 'room_01'
@@ -12,7 +12,8 @@ export type RoomKey =
   | 'room_07'
   | 'room_08'
   | 'room_09'
-  | 'room_10';
+  | 'room_10'
+  | 'room_11';
 
 export function getRoomKey(roomId: RoomId): RoomKey {
   return `room_${roomId.toString().padStart(2, '0')}` as RoomKey;

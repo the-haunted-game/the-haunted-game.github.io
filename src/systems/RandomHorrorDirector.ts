@@ -172,16 +172,28 @@ export const PRIMARY_ROOM_SCARES: Record<RoomId, PrimaryRoomScareDef> = {
     subtitle: 'Keys clattered rapidly on an empty typewriter between the shelves...',
   },
   10: {
-    id: 'room_10_corridor_event',
+    id: 'room_10_miss_me_wall_audio',
     roomId: 10,
+    title: 'MISS ME Blood Wall Discovery',
+    category: 'cinematic',
+    audioEventId: 'ROOM_10_MISS_ME_WALL',
+    position: [5.2, 1.95, -128.0],
+    proximityControlled: true, // Triggered strictly on wall discovery/gaze inside Room 10, NEVER on room entry
+    onVisualEffect: () => {
+      horrorAudioManager.triggerRoom10MissMeScare([5.2, 1.95, -128.0], 'dev_manual');
+    },
+  },
+  11: {
+    id: 'room_10_corridor_event',
+    roomId: 11,
     title: 'Final Corridor Door Slam & Flicker',
     category: 'cinematic',
     audioEventId: 'ROOM_10_DOOR_SLAM',
     durationMs: 2000,
-    position: [0, 1.6, -120.4],
+    position: [0, 1.6, -134.4],
     subtitle: 'Something slammed the heavy corridor door shut behind you.',
     onVisualEffect: (scale) => {
-      triggerBriefRoomFlicker(10, 440);
+      triggerBriefRoomFlicker(11, 440);
       pulseShake(0.36 * scale, 280);
     },
   },
@@ -470,7 +482,7 @@ class RandomHorrorDirectorImpl {
 
   /** Development-only manual trigger (still obeys strict one-time registry!) */
   public triggerEventById(eventId: string): boolean {
-    for (const roomId of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as RoomId[]) {
+    for (const roomId of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as RoomId[]) {
       const def = PRIMARY_ROOM_SCARES[roomId];
       if (def.id === eventId) {
         return this.executePrimaryScare(def, 'dev_manual_button');

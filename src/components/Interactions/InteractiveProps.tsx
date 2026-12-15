@@ -356,7 +356,7 @@ export const DustParticles: React.FC = () => {
     for (let i = 0; i < count; i++) {
       arr[i * 3] = (Math.random() - 0.5) * 16;
       arr[i * 3 + 1] = 0.2 + Math.random() * 3.4;
-      arr[i * 3 + 2] = 6 - Math.random() * 116;
+      arr[i * 3 + 2] = 6 - Math.random() * 156;
     }
     return arr;
   }, [count]);

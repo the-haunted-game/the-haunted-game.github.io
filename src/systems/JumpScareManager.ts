@@ -82,6 +82,9 @@ const AUDIO_SCARES_BY_ROOM: Record<
     { title: 'DOCUMENT HEARTBEAT', kind: 'document_heartbeat', audio: 'deep_stinger' },
   ],
   10: [
+    { title: 'MISS ME WALL DISCOVERY', kind: 'silence_ear_whisper', audio: 'ear_whisper', subtitle: 'MISS ME...' },
+  ],
+  11: [
     { title: 'APPROACHING CORRIDOR STEPS', kind: 'footsteps_behind', audio: 'deep_stinger', subtitle: 'Something is walking right behind me...' },
     { title: 'CORRIDOR SILENCE WHISPER', kind: 'silence_ear_whisper', audio: 'ear_whisper' },
     { title: 'SPRINTING FROM BEHIND', kind: 'running_behind', audio: 'door_slam' },
@@ -90,9 +93,9 @@ const AUDIO_SCARES_BY_ROOM: Record<
   ],
 };
 
-// Build all 50 distinct audio-driven psychological jump scares (5 per room × 10 rooms)
+// Build all distinct audio-driven psychological jump scares across all 11 rooms
 export const ALL_50_SCARES: Record<string, AudioScareDef> = {};
-([1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as RoomId[]).forEach((roomId) => {
+([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as RoomId[]).forEach((roomId) => {
   AUDIO_SCARES_BY_ROOM[roomId].forEach((entry, idx) => {
     const id = `R${roomId.toString().padStart(2, '0')}_A${idx + 1}`;
     ALL_50_SCARES[id] = {

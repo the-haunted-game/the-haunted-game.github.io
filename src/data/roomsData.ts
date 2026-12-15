@@ -1,7 +1,7 @@
 import { AchievementDef, PuzzleDef, RoomId, RoomMetadata } from '../types/horror';
 
 /**
- * 10 Connected Psychological Horror Rooms along Z axis (z: +6 down to -138).
+ * 11 Connected Psychological Horror Rooms along Z axis (z: +6 down to -152).
  * ZERO visible ghosts or monsters — pure atmosphere, darkness, sound, and environmental terror.
  */
 export const ROOMS_METADATA: Record<RoomId, RoomMetadata> = {
@@ -135,7 +135,7 @@ export const ROOMS_METADATA: Record<RoomId, RoomMetadata> = {
     zStart: -106,
     zEnd: -120,
     keyId: 'key_room_09',
-    keyName: 'Final Corridor Key',
+    keyName: 'Conjuring Room Key',
     doorId: 'door_room_09',
     puzzleId: 'puzzle_room_09',
     accentColor: '#857760',
@@ -143,12 +143,27 @@ export const ROOMS_METADATA: Record<RoomId, RoomMetadata> = {
   10: {
     id: 10,
     code: 'STAGE 10',
+    name: 'THE CONJURING: MISS ME',
+    subtitle: 'ROOM 10 — ABANDONED CHAMBER',
+    atmosphereTag: 'Dead Silence & Blood Written on the Wall',
+    objective: 'Explore the dark room with your flashlight and uncover what was left behind.',
+    zStart: -120,
+    zEnd: -134,
+    keyId: '',
+    keyName: '',
+    doorId: 'door_room_10_conjuring',
+    puzzleId: '',
+    accentColor: '#5c1e1e',
+  },
+  11: {
+    id: 11,
+    code: 'STAGE 11',
     name: 'THE FINAL CORRIDOR',
-    subtitle: 'ROOM 10 — THE SEALED EXIT',
+    subtitle: 'ROOM 11 — THE SEALED EXIT',
     atmosphereTag: 'Deep Drones, Approaching Footsteps & Final Silence',
     objective: 'Combine the asylum mystery clues on the Final Seal Mechanism to claim the Exit Key and escape.',
-    zStart: -120,
-    zEnd: -138,
+    zStart: -134,
+    zEnd: -152,
     keyId: 'key_room_10',
     keyName: 'Final Exit Key',
     doorId: 'door_room_10',
@@ -275,7 +290,7 @@ export const ROOM_PUZZLES: Record<string, PuzzleDef> = {
   },
   puzzle_room_10: {
     id: 'puzzle_room_10',
-    roomId: 10,
+    roomId: 11,
     title: 'THE FINAL SEAL MECHANISM',
     description: 'Combine the asylum\'s master clues in order to release the Final Exit Key.',
     hint: 'Patient ID (409), Year Sealed (1974), Subject Name (ELENA).',

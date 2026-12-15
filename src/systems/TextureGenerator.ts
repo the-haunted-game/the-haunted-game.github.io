@@ -345,6 +345,113 @@ class TextureGeneratorImpl {
     return tex;
   }
 
+  /**
+   * Hand-painted, irregular, dripping dark-red blood lettering for Room 10 ("MISS ME").
+   * Uses organic multi-pass brush strokes (NOT a computer font), finger smears, splatters,
+   * and gravity-pulled blood drips so it looks physically smeared onto the asylum wall.
+   */
+  public getBloodMissMeTexture(): THREE.CanvasTexture {
+    const key = 'blood_miss_me_handpainted';
+    if (this.cache.has(key)) return this.cache.get(key)!;
+
+    const [canvas, ctx] = this.createCanvas(1024, 512);
+    ctx.clearRect(0, 0, 1024, 512);
+
+    // Subtle dark wall grime & smeared blood halo behind lettering
+    const smearGrad = ctx.createRadialGradient(512, 230, 40, 512, 230, 440);
+    smearGrad.addColorStop(0, 'rgba(65, 4, 4, 0.22)');
+    smearGrad.addColorStop(0.65, 'rgba(42, 3, 3, 0.08)');
+    smearGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = smearGrad;
+    ctx.fillRect(0, 0, 1024, 512);
+
+    // Helper: draw an irregular, hand-scrawled blood stroke with jitter & organic bristle width
+    const drawBloodStroke = (pts: [number, number][], baseWidth = 17) => {
+      for (let pass = 0; pass < 3; pass++) {
+        ctx.beginPath();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle =
+          pass === 0
+            ? 'rgba(52, 2, 2, 0.72)'
+            : pass === 1
+              ? 'rgba(118, 5, 5, 0.88)'
+              : 'rgba(150, 9, 9, 0.52)';
+        ctx.lineWidth = pass === 0 ? baseWidth + 6 : pass === 1 ? baseWidth : Math.max(4, baseWidth - 6);
+
+        pts.forEach(([x, y], idx) => {
+          const jx = (Math.random() - 0.5) * (pass === 0 ? 7 : 4);
+          const jy = (Math.random() - 0.5) * (pass === 0 ? 7 : 4);
+          if (idx === 0) ctx.moveTo(x + jx, y + jy);
+          else ctx.lineTo(x + jx, y + jy);
+        });
+        ctx.stroke();
+      }
+
+      // Add organic blood drips hanging from lower points of the stroke
+      pts.forEach(([x, y]) => {
+        if (Math.random() < 0.62) {
+          const dripLen = 24 + Math.random() * 145;
+          const dripW = 2.2 + Math.random() * 4.5;
+          const grad = ctx.createLinearGradient(x, y, x, y + dripLen);
+          grad.addColorStop(0, 'rgba(112, 4, 4, 0.88)');
+          grad.addColorStop(0.75, 'rgba(72, 2, 2, 0.72)');
+          grad.addColorStop(1, 'rgba(48, 1, 1, 0.15)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(x - dripW * 0.5, y);
+          ctx.lineTo(x + dripW * 0.5, y);
+          ctx.lineTo(x + (Math.random() - 0.5) * 4 + dripW * 0.35, y + dripLen);
+          ctx.lineTo(x + (Math.random() - 0.5) * 4 - dripW * 0.35, y + dripLen);
+          ctx.closePath();
+          ctx.fill();
+          // Gravity teardrop bead at end of drip
+          ctx.fillStyle = 'rgba(128, 6, 6, 0.85)';
+          ctx.beginPath();
+          ctx.arc(x, y + dripLen, dripW * 0.65, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+    };
+
+    // ---- Hand-scrawled "MISS" ----
+    // M
+    drawBloodStroke([[72, 315], [82, 130], [134, 240], [182, 122], [198, 308]], 18);
+    // I
+    drawBloodStroke([[255, 138], [250, 298]], 16);
+    drawBloodStroke([[232, 138], [278, 132]], 11);
+    drawBloodStroke([[228, 302], [276, 294]], 11);
+    // S
+    drawBloodStroke([[378, 148], [336, 132], [308, 165], [326, 206], [372, 232], [380, 276], [338, 306], [298, 290]], 16);
+    // S
+    drawBloodStroke([[486, 152], [442, 134], [414, 170], [434, 212], [478, 238], [486, 282], [442, 310], [404, 294]], 16);
+
+    // ---- Hand-scrawled "ME" ----
+    // M
+    drawBloodStroke([[596, 312], [608, 126], [662, 236], [714, 120], [728, 306]], 18);
+    // E
+    drawBloodStroke([[792, 134], [786, 304]], 17);
+    drawBloodStroke([[788, 138], [892, 128]], 15);
+    drawBloodStroke([[788, 216], [872, 210]], 14);
+    drawBloodStroke([[784, 302], [896, 294]], 15);
+
+    // Fine blood splatters around strokes
+    for (let i = 0; i < 90; i++) {
+      const sx = 60 + Math.random() * 880;
+      const sy = 90 + Math.random() * 340;
+      const r = 1.5 + Math.random() * 5.2;
+      ctx.fillStyle = `rgba(${90 + Math.floor(Math.random() * 45)}, 3, 3, ${0.35 + Math.random() * 0.48})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    this.cache.set(key, tex);
+    return tex;
+  }
+
   public disposeAll() {
     this.cache.forEach((tex) => tex.dispose());
     this.cache.clear();

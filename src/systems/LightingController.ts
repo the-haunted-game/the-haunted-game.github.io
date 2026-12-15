@@ -100,6 +100,17 @@ class LightingControllerImpl {
       hemiIntensity: 0.14,
     },
     10: {
+      // Room 10 — The Conjuring: MISS ME (very dark abandoned chamber; flashlight reveals blood writing)
+      fogColor: '#040405',
+      fogDensity: 0.082,
+      ambientIntensity: 0.075,
+      ambientColor: '#292226',
+      hemiSkyColor: '#30262b',
+      hemiGroundColor: '#090708',
+      hemiIntensity: 0.09,
+    },
+    11: {
+      // Room 11 — The Final Corridor
       fogColor: '#0c0405',
       fogDensity: 0.074,
       ambientIntensity: 0.15,

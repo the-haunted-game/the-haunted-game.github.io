@@ -33,7 +33,7 @@ export const JournalModal: React.FC = () => {
 
   if (!showJournal) return null;
 
-  const roomIds: RoomId[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  const roomIds: RoomId[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 
   const handleClose = () => {
     setShowJournal(false);
@@ -75,7 +75,7 @@ export const JournalModal: React.FC = () => {
         <div className="grid grid-cols-3 gap-2 mb-4">
           {[
             { id: 'clues', label: `CLUES (${discoveredClues.length})` },
-            { id: 'rooms', label: `10 ROOMS (${inventory.length}/10 KEYS)` },
+            { id: 'rooms', label: `11 ROOMS (${inventory.length}/10 KEYS)` },
             { id: 'achievements', label: `SECRETS & AWARDS` },
           ].map((t) => (
             <button

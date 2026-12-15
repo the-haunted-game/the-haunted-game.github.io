@@ -61,7 +61,9 @@ export type HorrorAudioEventId =
   | 'ROOM_09_PAPERS_FALL'
   | 'ROOM_09_TYPEWRITER'
   | 'ROOM_09_SHELF_FOOTSTEPS'
-  // Room 10 — Final Corridor
+  // Room 10 — The Conjuring: MISS ME
+  | 'ROOM_10_MISS_ME_WALL'
+  // Room 11 — Final Corridor
   | 'ROOM_10_DISTANT_FOOTSTEPS'
   | 'ROOM_10_DOOR_SLAM'
   | 'ROOM_10_LIGHT_SEQUENCE'
@@ -118,6 +120,8 @@ class HorrorAudioManagerImpl {
   private gestureHookAttached = false;
   // Single authoritative 3-state controller for room_01_drawer_possessed_laugh (possessed-laugh.mp3)
   private possessedLaughState: 'pending' | 'playing' | 'completed' = 'pending';
+  // Synchronous atomic guard for Room 10 MISS ME wall discovery scare (freesound_community.mp3)
+  private missMeState: 'pending' | 'playing' | 'completed' = 'pending';
 
   /** Attach one-time passive user-gesture listener so Android Chrome / iOS Safari always resume AudioContext */
   public attachUserGestureUnlock(): void {
@@ -143,6 +147,52 @@ class HorrorAudioManagerImpl {
 
   public resetSessionLocks(): void {
     this.possessedLaughState = 'pending';
+    this.missMeState = 'pending';
+  }
+
+  /**
+   * Single atomic one-time trigger for Room 10 MISS ME wall discovery scare.
+   * Event ID: room_10_miss_me_wall_audio (plays ./audio/freesound_community.mp3 once).
+   */
+  public triggerRoom10MissMeScare(position: [number, number, number], source: string): boolean {
+    const eventId = 'room_10_miss_me_wall_audio';
+    const state = useGameStore.getState();
+
+    const persisted = state.getScareEventState(eventId);
+    if (persisted === 'completed' || persisted === 'executing' || state.roomScaresCompleted.room_10) {
+      this.missMeState = 'completed';
+    }
+
+    if (this.missMeState !== 'pending') {
+      return false;
+    }
+
+    // Synchronous atomic transition BEFORE playback to block duplicate proximity/gaze calls
+    this.missMeState = 'playing';
+    state.setScareEventState(eventId, 'executing', true);
+
+    const res = this.playEvent('ROOM_10_MISS_ME_WALL', position, undefined, () => {
+      this.missMeState = 'completed';
+      const cur = useGameStore.getState();
+      cur.setScareEventState(eventId, 'completed', false);
+      cur.markRoomScareCompleted(10);
+    });
+
+    if (!res.ok) {
+      this.missMeState = 'pending';
+      state.setScareEventState(eventId, 'pending', false);
+      return false;
+    }
+
+    state.setScareEventState(eventId, 'completed', false);
+    state.markRoomScareCompleted(10);
+    if (!state.settings.reducedMotion) {
+      state.setCameraShake(0.42 * state.settings.motionIntensity);
+      window.setTimeout(() => useGameStore.getState().setCameraShake(0), 420);
+    }
+    state.showSubtitle('MISS ME...', undefined, 3600);
+    console.info(`[HORROR] ${eventId} | TRIGGERED | source=${source} | room=10`);
+    return true;
   }
 
   /**
@@ -597,7 +647,26 @@ class HorrorAudioManagerImpl {
           eventDurationMs = 2800;
           break;
 
-        // ==================== ROOM 10 — FINAL CORRIDOR ====================
+        // ==================== ROOM 10 — THE CONJURING: MISS ME ====================
+        case 'ROOM_10_MISS_ME_WALL': {
+          const missRes = audioSystem.playMissMeScare(position, () => {
+            if (this.currentEvent === 'ROOM_10_MISS_ME_WALL') {
+              this.stopCurrent();
+            }
+            onEnded?.();
+          });
+          if (!missRes.ok) {
+            this.currentEvent = null;
+            this.playbackStatus = 'error';
+            this.lastError = missRes.error ?? 'Failed to play ./audio/freesound_community.mp3';
+            return { ok: false, error: this.lastError };
+          }
+          eventDurationMs = missRes.durationMs + 400;
+          this.activeStopHandle = missRes.stop;
+          break;
+        }
+
+        // ==================== ROOM 11 — FINAL CORRIDOR ====================
         case 'ROOM_10_DISTANT_FOOTSTEPS':
           audioSystem.startApproachingFootsteps(position, getPlayerPos(), 5, true, false);
           eventDurationMs = 2800;

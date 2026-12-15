@@ -35,6 +35,7 @@ class ObjectiveManagerImpl {
       8: 'INVESTIGATION',
       9: 'INVESTIGATION',
       10: 'INVESTIGATION',
+      11: 'INVESTIGATION',
     };
   }
 
@@ -45,6 +46,11 @@ class ObjectiveManagerImpl {
     // STATE 5 — ROOM COMPLETED (exit door unlocked & opened)
     if (input.openedDoors[meta.doorId]) {
       return 'ROOM_COMPLETED';
+    }
+
+    // Room 10 (The Conjuring: MISS ME) is an atmospheric exploration room with no separate key lock
+    if (!meta.puzzleId && !meta.keyId) {
+      return 'INVESTIGATION';
     }
 
     // STATE 4 — NEXT ROOM (key has been collected -> remove all old puzzle/key hints)
@@ -67,7 +73,10 @@ class ObjectiveManagerImpl {
   }
 
   public getObjectiveText(roomId: RoomId, state: ObjectiveState): string {
-    if (roomId === 10 && state === 'NEXT_ROOM') {
+    if (roomId === 10 && state !== 'ROOM_COMPLETED') {
+      return 'Explore the dark room with your flashlight, then open the door ahead.';
+    }
+    if (roomId === 11 && state === 'NEXT_ROOM') {
       return 'Unlock the final exit door and escape.';
     }
     return OBJECTIVE_TEXT[state];
