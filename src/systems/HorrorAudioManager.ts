@@ -5,6 +5,7 @@ export type HorrorAudioEventId =
   // Room 01 — Reception
   | 'ROOM_01_TELEPHONE_RING'
   | 'ROOM_01_FEMALE_CREEPY_LAUGH'
+  | 'ROOM_01_DRAWER_KEY_LAUGH'
   | 'ROOM_01_RECEPTION_BELL'
   | 'ROOM_01_DRAWER_SLAM'
   | 'ROOM_01_MONITOR_STATIC'
@@ -270,9 +271,10 @@ class HorrorAudioManagerImpl {
           };
           break;
         }
-        case 'ROOM_01_FEMALE_CREEPY_LAUGH': {
+        case 'ROOM_01_FEMALE_CREEPY_LAUGH':
+        case 'ROOM_01_DRAWER_KEY_LAUGH': {
           const laughRes = audioSystem.playFemaleCreepyLaugh(position, () => {
-            if (this.currentEvent === 'ROOM_01_FEMALE_CREEPY_LAUGH') {
+            if (this.currentEvent === eventId) {
               this.stopCurrent();
             }
             onEnded?.();

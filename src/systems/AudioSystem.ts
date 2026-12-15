@@ -32,6 +32,7 @@ class AudioSystemImpl {
   private noiseBuffer: AudioBuffer | null = null;
   private femaleLaughBuffer: AudioBuffer | null = null;
   private femaleLaughLoading: Promise<AudioBuffer | null> | null = null;
+  private activeFemaleLaughStop: (() => void) | null = null;
   private readonly FEMALE_LAUGH_URL = './audio/possessed-laugh.mp3';
   private vampireMonsterBuffer: AudioBuffer | null = null;
   private vampireMonsterLoading: Promise<AudioBuffer | null> | null = null;
@@ -952,6 +953,12 @@ class AudioSystemImpl {
       };
     }
 
+    // Enforce single active playback instance (never allow overlapping possessed-laugh.mp3 instances)
+    if (this.activeFemaleLaughStop) {
+      this.activeFemaleLaughStop();
+      this.activeFemaleLaughStop = null;
+    }
+
     const now = this.ctx.currentTime;
     const dest = this.routeDestination('scare', position);
     const src = this.ctx.createBufferSource();
@@ -965,7 +972,23 @@ class AudioSystemImpl {
     gain.connect(dest);
 
     let endedFired = false;
+    const stopFn = () => {
+      try {
+        src.onended = null;
+        src.stop();
+      } catch {
+        // already stopped
+      }
+      if (this.activeFemaleLaughStop === stopFn) {
+        this.activeFemaleLaughStop = null;
+      }
+    };
+    this.activeFemaleLaughStop = stopFn;
+
     src.onended = () => {
+      if (this.activeFemaleLaughStop === stopFn) {
+        this.activeFemaleLaughStop = null;
+      }
       if (endedFired) return;
       endedFired = true;
       onEnded?.();
@@ -977,14 +1000,7 @@ class AudioSystemImpl {
     return {
       ok: true,
       durationMs,
-      stop: () => {
-        try {
-          src.onended = null;
-          src.stop();
-        } catch {
-          // already stopped
-        }
-      },
+      stop: stopFn,
     };
   }
 
