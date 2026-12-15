@@ -50,6 +50,8 @@ export const PuzzleModal: React.FC = () => {
   const sequence = roomState.selectedValues.filter((v) => validOptions.includes(v));
   const codeInput = roomState.codeInput;
   const showHint = roomState.hintRevealed;
+  const hintStep = roomState.hintStep ?? 0;
+  const progressiveHints = puzzle.progressiveHints;
 
   const expectedLen =
     puzzle.type === 'sequence' ? puzzle.solution.split(',').length : puzzle.solution.length;
@@ -101,9 +103,10 @@ export const PuzzleModal: React.FC = () => {
         attempts: roomState.attempts + 1,
       });
       setErrorMsg(
-        isTouchDevice
-          ? 'Incorrect combination. Check your Journal for discovered clues.'
-          : 'Incorrect combination. Check your Journal [J] for discovered clues.'
+        puzzle.wrongFeedback ??
+          (isTouchDevice
+            ? 'Incorrect combination. Check your Journal for discovered clues.'
+            : 'Incorrect combination. Check your Journal [J] for discovered clues.')
       );
     }
   };
@@ -208,19 +211,36 @@ export const PuzzleModal: React.FC = () => {
             <div className="grid grid-cols-2 gap-2.5">
               {validOptions.map((opt) => {
                 const idx = sequence.indexOf(opt);
+                const wireColor = opt.startsWith('RED-')
+                  ? '#dc2626'
+                  : opt.startsWith('AMBER-')
+                    ? '#f59e0b'
+                    : opt.startsWith('BLUE-')
+                      ? '#3b82f6'
+                      : opt.startsWith('GREEN-')
+                        ? '#22c55e'
+                        : null;
                 return (
                   <button
                     key={opt}
                     type="button"
                     onClick={() => handleSequencePick(opt)}
-                    className={`py-3 px-3 border font-cinzel text-xs tracking-[0.18em] uppercase transition-colors cursor-pointer ${
+                    className={`py-3 px-3 border font-cinzel text-xs tracking-[0.18em] uppercase transition-colors cursor-pointer inline-flex items-center justify-center gap-2 ${
                       idx >= 0
                         ? 'bg-[#650000] border-[#cc2222] text-white'
                         : 'bg-[#141212] hover:bg-[#241212] border-[#2e2626] text-[#d0c8c0]'
                     }`}
                   >
-                    {idx >= 0 ? `${idx + 1}. ` : ''}
-                    {opt}
+                    {wireColor && (
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/30"
+                        style={{ backgroundColor: wireColor }}
+                      />
+                    )}
+                    <span>
+                      {idx >= 0 ? `${idx + 1}. ` : ''}
+                      {opt}
+                    </span>
                   </button>
                 );
               })}
@@ -249,9 +269,34 @@ export const PuzzleModal: React.FC = () => {
           <p className="mt-4 text-xs text-[#e04848] font-inter">{errorMsg}</p>
         )}
 
-        {/* Discovery-Gated Optional Hint & Close Instruction */}
+        {/* Optional Progressive 3-Tier Hints (Rooms 01, 03, 06, 09) or Existing Discovery-Gated Hint */}
         <div className="mt-5 pt-4 border-t border-[#1f1a1a] space-y-3">
-          {!discoveredHint ? (
+          {progressiveHints ? (
+            <div className="space-y-2">
+              {hintStep > 0 && (
+                <div className="space-y-1.5">
+                  {progressiveHints.slice(0, hintStep).map((h, idx) => (
+                    <p key={idx} className="text-xs text-[#d4c298] italic leading-relaxed">
+                      <span className="font-cinzel not-italic text-[10px] tracking-[0.16em] text-[#a88c48] mr-1.5">
+                        HINT {idx + 1}:
+                      </span>
+                      {h}
+                    </p>
+                  ))}
+                </div>
+              )}
+              {hintStep < progressiveHints.length && (
+                <button
+                  type="button"
+                  onClick={() => updateRoomPuzzleProgress(roomKey, { hintStep: hintStep + 1 })}
+                  className="text-[11px] font-cinzel tracking-[0.2em] text-[#d4af37] hover:text-[#f0d882] inline-flex items-center gap-1.5 uppercase cursor-pointer"
+                >
+                  <HelpCircle className="w-3.5 h-3.5" />
+                  Reveal Optional Hint {hintStep + 1} / {progressiveHints.length}
+                </button>
+              )}
+            </div>
+          ) : !discoveredHint ? (
             <div className="text-[11px] font-inter text-[#7a746c] flex items-center gap-2">
               <HelpCircle className="w-3.5 h-3.5 text-[#665e54] shrink-0" />
               <span>

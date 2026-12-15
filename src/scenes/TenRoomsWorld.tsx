@@ -307,7 +307,7 @@ export const TenRoomsWorld: React.FC = () => {
         <PuzzlePedestal puzzleId="puzzle_room_01" position={[-3.6, 1.0, 0.5]} />
         <GatedKeyPickup itemId="key_room_01" puzzleId="puzzle_room_01" position={[-3.6, 1.32, 0.2]} />
         <Wheelchair position={[3.2, 0, 1.8]} rotationY={-2.1} />
-        <WallWriting text="PATIENT 409" position={[5.3, 1.9, -2.5]} rotation={[0, -Math.PI / 2, 0]} />
+        <WallWriting text="CHECK THE LEDGER" position={[5.3, 1.9, -2.5]} rotation={[0, -Math.PI / 2, 0]} />
       </group>
       )}
 
@@ -385,7 +385,7 @@ export const TenRoomsWorld: React.FC = () => {
         </mesh>
         <PuzzlePedestal puzzleId="puzzle_room_03" position={[4.8, 1.0, -29.0]} color="#4e8ea8" />
         <GatedKeyPickup itemId="key_room_03" puzzleId="puzzle_room_03" position={[4.5, 1.35, -29.0]} />
-        <WallWriting text="CRESCENT WATCHES" position={[-5.25, 2.9, -29.0]} rotation={[0, Math.PI / 2, 0]} />
+        <WallWriting text="READ IN REVERSE" position={[-5.25, 2.9, -29.0]} rotation={[0, Math.PI / 2, 0]} />
       </group>
       )}
 

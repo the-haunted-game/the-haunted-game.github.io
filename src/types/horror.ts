@@ -27,6 +27,7 @@ export interface RoomPuzzleProgress {
   attempts: number;
   solved: boolean;
   hintRevealed: boolean;
+  hintStep?: number;
 }
 
 export type LevelId = RoomId;
@@ -110,6 +111,8 @@ export interface PuzzleDef {
   title: string;
   description: string;
   hint: string;
+  progressiveHints?: [string, string, string];
+  wrongFeedback?: string;
   type: 'code' | 'sequence' | 'choice';
   options?: string[];
   solution: string;
