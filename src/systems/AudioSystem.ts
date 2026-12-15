@@ -40,6 +40,11 @@ class AudioSystemImpl {
   private roboticJumpscareLoading: Promise<AudioBuffer | null> | null = null;
   private readonly ROBOTIC_JUMPSCARE_URL = './audio/robotic_jumpscare.mp3';
 
+  // Dedicated singleton streaming audio player for Room 06 — Basement (kiravale-horror.mp3, 2:24)
+  private room06Audio: HTMLAudioElement | null = null;
+  private room06MusicCompleted = false;
+  private readonly ROOM_06_MUSIC_URL = './audio/kiravale-horror.mp3';
+
   private ambientNodes: AudioNode[] = [];
   private droneGain: GainNode | null = null;
   private tensionGain: GainNode | null = null;
@@ -190,12 +195,98 @@ class AudioSystemImpl {
   }
 
   private applyVolumes() {
+    if (this.room06Audio) {
+      this.room06Audio.volume = this.muted ? 0 : Math.max(0, Math.min(1, this.masterVol * this.musicVol));
+      this.room06Audio.muted = this.muted;
+    }
     if (!this.ctx || !this.masterGain || !this.musicGain || !this.envGain || !this.scareGain) return;
     const now = this.ctx.currentTime;
     this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.masterVol, now, 0.05);
     this.musicGain.gain.setTargetAtTime(this.musicVol, now, 0.12);
     this.envGain.gain.setTargetAtTime(this.envVol, now, 0.08);
     this.scareGain.gain.setTargetAtTime(this.scareVol, now, 0.05);
+  }
+
+  private getOrCreateRoom06Audio(onNaturalEnd: () => void): HTMLAudioElement {
+    if (!this.room06Audio) {
+      const el = new Audio(this.ROOM_06_MUSIC_URL);
+      el.preload = 'auto';
+      el.loop = false; // Explicit replay controlled strictly via ended event + completion check
+      el.volume = this.muted ? 0 : Math.max(0, Math.min(1, this.masterVol * this.musicVol));
+      el.muted = this.muted;
+      el.addEventListener('ended', onNaturalEnd);
+      el.addEventListener('error', () => {
+        console.error('[AudioSystem] Failed to play ./audio/kiravale-horror.mp3');
+      });
+      this.room06Audio = el;
+    }
+    return this.room06Audio;
+  }
+
+  /**
+   * Synchronizes Room 06 Basement continuous horror music (kiravale-horror.mp3, 2:24)
+   * with game phase, current room, and existing Room 06 completion state.
+   */
+  public syncRoom06Music(
+    inRoom06: boolean,
+    gameplayActive: boolean,
+    room06Completed: boolean,
+    onCheckReplay: () => boolean
+  ): void {
+    // Immediate stop & permanent session lock the moment Room 06 is completed
+    if (room06Completed) {
+      this.room06MusicCompleted = true;
+      if (this.room06Audio) {
+        this.room06Audio.pause();
+        this.room06Audio.currentTime = 0;
+      }
+      return;
+    }
+
+    if (this.room06MusicCompleted) {
+      if (this.room06Audio && !this.room06Audio.paused) {
+        this.room06Audio.pause();
+        this.room06Audio.currentTime = 0;
+      }
+      return;
+    }
+
+    // Pause cleanly when paused or outside Room 06 (preserves currentTime for resume)
+    if (!inRoom06 || !gameplayActive) {
+      if (this.room06Audio && !this.room06Audio.paused) {
+        this.room06Audio.pause();
+      }
+      return;
+    }
+
+    // Active gameplay inside incomplete Room 06 -> start or resume single instance
+    const el = this.getOrCreateRoom06Audio(() => {
+      if (this.room06MusicCompleted) return;
+      if (onCheckReplay()) {
+        el.currentTime = 0;
+        el.play().catch((err) => {
+          console.error('[AudioSystem] Room 06 music replay blocked:', err);
+        });
+      }
+    });
+
+    el.volume = this.muted ? 0 : Math.max(0, Math.min(1, this.masterVol * this.musicVol));
+    el.muted = this.muted;
+
+    if (el.paused) {
+      el.play().catch(() => {
+        // Will retry cleanly on next user gesture / tick
+      });
+    }
+  }
+
+  /** Resets Room 06 music state when starting a completely new game */
+  public resetRoom06Music(): void {
+    this.room06MusicCompleted = false;
+    if (this.room06Audio) {
+      this.room06Audio.pause();
+      this.room06Audio.currentTime = 0;
+    }
   }
 
   public updateListener(
@@ -327,6 +418,7 @@ class AudioSystemImpl {
     this.droneGain = null;
     this.tensionGain = null;
     this.ambientRunning = false;
+    this.resetRoom06Music();
   }
 
   /** Strategic complete silence before a scare, then gradual return */
@@ -1446,12 +1538,10 @@ class AudioSystemImpl {
     });
   }
 
-  /** Plays subtle non-scare background room atmosphere ONLY (never triggers telephone, music box, glass, impacts, or whispers!) */
-  public playRoomAmbientCue(roomId: number, position: [number, number, number]) {
+  /** Plays subtle non-scare background room atmosphere ONLY (Room 06 uses dedicated kiravale-horror.mp3 only) */
+  public playRoomAmbientCue(roomId: number) {
     if (!this.ctx || this.ctx.state !== 'running') return;
-    if (roomId === 6) {
-      this.playWaterDrip(position);
-    } else if (roomId === 10) {
+    if (roomId === 10) {
       this.playDissonantPianoNote();
     }
   }

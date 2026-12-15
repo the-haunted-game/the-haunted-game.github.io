@@ -337,8 +337,8 @@ class RandomHorrorDirectorImpl {
     this.roomActiveElapsedMs += deltaMs;
     this.thunderActiveElapsedMs += deltaMs;
 
-    // 1. ONE-TIME Primary Room Scare (strict registry gate)
-    if (state.settings.randomScaresEnabled) {
+    // 1. ONE-TIME Primary Room Scare (disabled in Room 06 — Basement uses continuous kiravale-horror.mp3 only)
+    if (state.settings.randomScaresEnabled && this.trackedRoom !== 6) {
       const roomId = this.trackedRoom;
       const scareDef = PRIMARY_ROOM_SCARES[roomId];
       const regStatus = state.getScareEventState(scareDef.id);
@@ -383,9 +383,10 @@ class RandomHorrorDirectorImpl {
       }
     }
 
-    // 2. Independent Finite One-Time Thunderstorm Events (never repeats the same thunder ID)
+    // 2. Independent Finite One-Time Thunderstorm Events (suppressed in Room 06 so kiravale-horror.mp3 is sole horror audio)
     const nextThunderId = this.getNextPendingThunderId();
     if (
+      this.trackedRoom !== 6 &&
       nextThunderId &&
       !this.thunderInProgress &&
       !this.r01LaughCountdownActive &&
