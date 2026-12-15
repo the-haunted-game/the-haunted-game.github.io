@@ -6,6 +6,7 @@ import { playerRuntime, useGameStore } from '../store/gameStore';
 import { textureGenerator } from '../systems/TextureGenerator';
 import { audioSystem } from '../systems/AudioSystem';
 import { horrorAudioManager } from '../systems/HorrorAudioManager';
+import { torchDisturbanceController } from '../systems/TorchDisturbanceController';
 import {
   BloodDecal,
   DocumentProp,
@@ -87,31 +88,40 @@ const RockingChair: React.FC<{ position: [number, number, number] }> = ({ positi
 };
 
 /**
- * Room 10 — The Conjuring: MISS ME
+ * Room 11 — The Conjuring: MISS ME
  * Renders the hand-painted, dripping dark-red blood "MISS ME" message physically on the East wall
- * and triggers the one-time ./audio/freesound_community.mp3 scare ONLY when the player explores
- * inside Room 10 and discovers/looks directly at the blood writing (NEVER on room entry!).
+ * and triggers the one-time ./audio/freesound_community.mp3 scare at the exact frame the player's
+ * flashlight illuminates and reveals the complete "MISS ME" message (NEVER on room entry or in darkness).
  */
+const MISS_ME_WORLD_CENTER: [number, number, number] = [5.31, 2.11, -142.0];
+const MISS_ME_WORLD_LEFT: [number, number, number] = [5.31, 2.11, -143.15];
+const MISS_ME_WORLD_RIGHT: [number, number, number] = [5.31, 2.11, -140.85];
+// SpotLight cone is angle=0.55 rad (~31.5 deg), penumbra=0.6.
+// Center must sit inside the bright readable core (~18.3 deg) and both left ("MISS") & right ("ME")
+// ends must sit inside the illuminated cone (~28.6 deg) so the complete message is visibly revealed.
+const MISS_ME_CENTER_COS_THRESHOLD = Math.cos(0.32);
+const MISS_ME_EDGE_COS_THRESHOLD = Math.cos(0.5);
+const MISS_ME_CLOSE_EDGE_COS_THRESHOLD = Math.cos(0.68);
+
 const MissMeBloodWall: React.FC = () => {
   const missMeTex = useMemo(() => textureGenerator.getBloodMissMeTexture(), []);
   const localWallPos: [number, number, number] = [5.31, 1.98, -128.0];
-  const worldWallPos: [number, number, number] = [5.31, 1.98, -142.0];
-  const checkTimer = useRef(0);
+  const lookDirVec = useRef(new THREE.Vector3());
+  const rightDirVec = useRef(new THREE.Vector3());
+  const flashOriginVec = useRef(new THREE.Vector3());
+  const beamDirVec = useRef(new THREE.Vector3());
 
-  // Ensure freesound_community.mp3 is preloaded when Room 11 mounts
+  // Ensure freesound_community.mp3 is preloaded when Room 11 mounts (already active from Room 10)
   React.useEffect(() => {
     void audioSystem.preloadMissMeScare();
   }, []);
 
-  useFrame((_, rawDelta) => {
-    checkTimer.current += Math.min(rawDelta, 0.05);
-    if (checkTimer.current < 0.1) return;
-    checkTimer.current = 0;
-
+  useFrame(({ camera }) => {
     const state = useGameStore.getState();
     if (
       state.phase !== 'playing' ||
       state.currentLevel !== 11 ||
+      !state.flashlightOn ||
       state.inspectedDocument ||
       state.activePuzzleId ||
       state.showJournal ||
@@ -121,24 +131,76 @@ const MissMeBloodWall: React.FC = () => {
       return;
     }
 
-    // Require player to have walked into the room (not right at doorway)
-    const px = playerRuntime.position.x;
-    const pz = playerRuntime.position.z;
-    if (pz > -136.4) return;
+    // Do not trigger if the flashlight is dimmed/flickering out during a torch disturbance
+    const torchMult = torchDisturbanceController.getIntensityMultiplier(
+      performance.now(),
+      state.settings.reducedFlashing
+    );
+    if (torchMult < 0.45) return;
 
-    const toWallX = worldWallPos[0] - px;
-    const toWallZ = worldWallPos[2] - pz;
-    const dist = Math.hypot(toWallX, toWallZ);
-    if (dist > 6.6 || dist < 0.2) return;
+    // Require player to be physically inside Room 11 (past doorway) and on the room-facing side of East wall
+    const camX = camera.position.x;
+    const camY = camera.position.y;
+    const camZ = camera.position.z;
+    if (camZ > -135.2 || camZ < -147.8 || camX >= 4.95) return;
 
-    // Check player gaze direction toward the MISS ME wall
-    const dirX = toWallX / dist;
-    const dirZ = toWallZ / dist;
-    const dot = dirX * playerRuntime.lookDirection.x + dirZ * playerRuntime.lookDirection.z;
+    // Compute exact flashlight SpotLight origin and normalized beam direction (matches PlayerController)
+    lookDirVec.current.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    rightDirVec.current.set(1, 0, 0).applyQuaternion(camera.quaternion);
+    flashOriginVec.current.set(
+      camX + rightDirVec.current.x * 0.16,
+      camY - 0.14,
+      camZ + rightDirVec.current.z * 0.16
+    );
+    beamDirVec.current
+      .set(
+        camX + lookDirVec.current.x * 10 - flashOriginVec.current.x,
+        camY + lookDirVec.current.y * 10 - flashOriginVec.current.y,
+        camZ + lookDirVec.current.z * 10 - flashOriginVec.current.z
+      )
+      .normalize();
 
-    if (dot >= 0.58) {
-      horrorAudioManager.triggerRoom10MissMeScare(worldWallPos, 'miss_me_wall_gaze_discovery');
-    }
+    const fx = flashOriginVec.current.x;
+    const fy = flashOriginVec.current.y;
+    const fz = flashOriginVec.current.z;
+    const bx = beamDirVec.current.x;
+    const by = beamDirVec.current.y;
+    const bz = beamDirVec.current.z;
+
+    // 1. Center of "MISS ME" within readable fog distance, facing angle, and bright beam core
+    const cx = MISS_ME_WORLD_CENTER[0] - fx;
+    const cy = MISS_ME_WORLD_CENTER[1] - fy;
+    const cz = MISS_ME_WORLD_CENTER[2] - fz;
+    const distCenter = Math.hypot(cx, cy, cz);
+    if (distCenter > 9.0 || distCenter < 0.5) return;
+    if (cx / distCenter < 0.25) return;
+
+    const cosCenter = (cx * bx + cy * by + cz * bz) / distCenter;
+    if (cosCenter < MISS_ME_CENTER_COS_THRESHOLD) return;
+
+    // 2. Both left ("MISS") and right ("ME") edges illuminated so the complete message is visibly revealed
+    const edgeThreshold =
+      distCenter < 2.3 ? MISS_ME_CLOSE_EDGE_COS_THRESHOLD : MISS_ME_EDGE_COS_THRESHOLD;
+
+    const lx = MISS_ME_WORLD_LEFT[0] - fx;
+    const ly = MISS_ME_WORLD_LEFT[1] - fy;
+    const lz = MISS_ME_WORLD_LEFT[2] - fz;
+    const distLeft = Math.hypot(lx, ly, lz);
+    const cosLeft = (lx * bx + ly * by + lz * bz) / distLeft;
+    if (cosLeft < edgeThreshold) return;
+
+    const rx = MISS_ME_WORLD_RIGHT[0] - fx;
+    const ry = MISS_ME_WORLD_RIGHT[1] - fy;
+    const rz = MISS_ME_WORLD_RIGHT[2] - fz;
+    const distRight = Math.hypot(rx, ry, rz);
+    const cosRight = (rx * bx + ry * by + rz * bz) / distRight;
+    if (cosRight < edgeThreshold) return;
+
+    // Exact moment the complete "MISS ME" message is illuminated by the flashlight
+    horrorAudioManager.triggerRoom10MissMeScare(
+      MISS_ME_WORLD_CENTER,
+      'miss_me_flashlight_reveal'
+    );
   });
 
   return (

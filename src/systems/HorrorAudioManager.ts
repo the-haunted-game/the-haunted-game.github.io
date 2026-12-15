@@ -154,6 +154,7 @@ class HorrorAudioManagerImpl {
     this.missMeState = 'pending';
     this.finalExitSequenceState = 'pending';
     this.notAlonePolaroidState = 'pending';
+    audioSystem.stopMissMeScare();
     audioSystem.stopFinalExitAudio();
   }
 
@@ -250,8 +251,10 @@ class HorrorAudioManagerImpl {
   }
 
   /**
-   * Single atomic one-time trigger for Room 10 MISS ME wall discovery scare.
+   * Single atomic one-time trigger for Room 11 MISS ME wall flashlight reveal scare.
    * Event ID: room_10_miss_me_wall_audio (plays ./audio/freesound_community.mp3 once).
+   * Plays directly on its own dedicated channel so unrelated HorrorAudioManager events
+   * can never block or prematurely cut off the reveal audio.
    */
   public triggerRoom10MissMeScare(position: [number, number, number], source: string): boolean {
     const eventId = 'room_10_miss_me_wall_audio';
@@ -266,31 +269,51 @@ class HorrorAudioManagerImpl {
       return false;
     }
 
-    // Synchronous atomic transition BEFORE playback to block duplicate proximity/gaze calls
+    // Ensure AudioContext is unlocked & volume config is up to date before playback
+    if (!state.settings.muted && !audioSystem.isReady()) {
+      audioSystem.unlock();
+    }
+    audioSystem.setAudioConfig({
+      masterVolume: state.settings.masterVolume,
+      musicVolume: state.settings.musicVolume,
+      envVolume: state.settings.envVolume,
+      scareVolume: state.settings.scareVolume,
+      spatialAudio: state.settings.spatialAudio,
+      muted: state.settings.muted,
+    });
+
+    // Synchronous atomic lock BEFORE starting playback to prevent duplicate triggers
     this.missMeState = 'playing';
     state.setScareEventState(eventId, 'executing', true);
 
-    const res = this.playEvent('ROOM_10_MISS_ME_WALL', position, undefined, () => {
+    const res = audioSystem.playMissMeScare(position, () => {
       this.missMeState = 'completed';
       const cur = useGameStore.getState();
-      cur.setScareEventState(eventId, 'completed', false);
+      cur.setScareEventState(eventId, 'completed', true);
       cur.markRoomScareCompleted(11);
     });
 
     if (!res.ok) {
+      // If muted or audio disabled by user, complete cleanly so we never loop
+      if (state.settings.muted || !state.audioEnabled) {
+        this.missMeState = 'completed';
+        state.setScareEventState(eventId, 'completed', true);
+        state.markRoomScareCompleted(11);
+        return false;
+      }
+      // If buffer is still decoding (e.g. instant reload into Room 11), allow retry on next illuminated frame
       this.missMeState = 'pending';
       state.setScareEventState(eventId, 'pending', false);
       return false;
     }
 
-    state.setScareEventState(eventId, 'completed', false);
     state.markRoomScareCompleted(11);
     if (!state.settings.reducedMotion) {
       state.setCameraShake(0.42 * state.settings.motionIntensity);
       window.setTimeout(() => useGameStore.getState().setCameraShake(0), 420);
     }
     state.showSubtitle('MISS ME...', undefined, 3600);
-    console.info(`[HORROR] ${eventId} | TRIGGERED | source=${source} | room=10`);
+    console.info(`[HORROR] ${eventId} | TRIGGERED | source=${source} | room=11`);
     return true;
   }
 

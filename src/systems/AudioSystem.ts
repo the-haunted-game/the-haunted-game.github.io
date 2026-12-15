@@ -1303,6 +1303,13 @@ class AudioSystemImpl {
     };
   }
 
+  public stopMissMeScare(): void {
+    if (this.activeMissMeStop) {
+      this.activeMissMeStop();
+      this.activeMissMeStop = null;
+    }
+  }
+
   /** Preload and decode the supplied Room 10 MISS ME scare MP3 into a Web Audio buffer */
   public preloadMissMeScare(): Promise<AudioBuffer | null> {
     if (this.missMeBuffer) return Promise.resolve(this.missMeBuffer);
@@ -1354,8 +1361,12 @@ class AudioSystemImpl {
     }
 
     if (this.activeMissMeStop) {
-      this.activeMissMeStop();
-      this.activeMissMeStop = null;
+      return {
+        ok: false,
+        durationMs: 0,
+        stop: this.activeMissMeStop,
+        error: 'MISS ME audio is already playing',
+      };
     }
 
     const now = this.ctx.currentTime;
@@ -1393,7 +1404,7 @@ class AudioSystemImpl {
       onEnded?.();
     };
 
-    src.start(now);
+    src.start(now, 0);
 
     const durationMs = Math.ceil(this.missMeBuffer.duration * 1000);
     return {
