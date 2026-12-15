@@ -662,6 +662,14 @@ export const TenRoomsWorld: React.FC = () => {
             </mesh>
           </group>
 
+          {/* Wardrobe Brass Lockbox & Physical Collectible Room 10 Key (revealed only after solving 426) */}
+          <PuzzlePedestal puzzleId="puzzle_room_10_conjuring" position={[-4.25, 1.05, -125.2]} color="#9e2a2a" />
+          <GatedKeyPickup
+            itemId="key_room_10_conjuring"
+            puzzleId="puzzle_room_10_conjuring"
+            position={[-4.1, 1.32, -125.2]}
+          />
+
           {/* Overturned Heavy Wooden Table & Broken Chair */}
           <group position={[-2.7, 0.48, -129.6]} rotation={[0.42, 0.35, 1.18]}>
             <mesh>

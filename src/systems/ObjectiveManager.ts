@@ -48,11 +48,6 @@ class ObjectiveManagerImpl {
       return 'ROOM_COMPLETED';
     }
 
-    // Room 10 (The Conjuring: MISS ME) is an atmospheric exploration room with no separate key lock
-    if (!meta.puzzleId && !meta.keyId) {
-      return 'INVESTIGATION';
-    }
-
     // STATE 4 — NEXT ROOM (key has been collected -> remove all old puzzle/key hints)
     if (input.inventory.includes(meta.keyId)) {
       return 'NEXT_ROOM';
@@ -73,9 +68,6 @@ class ObjectiveManagerImpl {
   }
 
   public getObjectiveText(roomId: RoomId, state: ObjectiveState): string {
-    if (roomId === 10 && state !== 'ROOM_COMPLETED') {
-      return 'Explore the dark room with your flashlight, then open the door ahead.';
-    }
     if (roomId === 11 && state === 'NEXT_ROOM') {
       return 'Unlock the final exit door and escape.';
     }

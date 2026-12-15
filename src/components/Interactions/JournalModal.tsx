@@ -75,7 +75,7 @@ export const JournalModal: React.FC = () => {
         <div className="grid grid-cols-3 gap-2 mb-4">
           {[
             { id: 'clues', label: `CLUES (${discoveredClues.length})` },
-            { id: 'rooms', label: `11 ROOMS (${inventory.length}/10 KEYS)` },
+            { id: 'rooms', label: `11 ROOMS (${inventory.length}/11 KEYS)` },
             { id: 'achievements', label: `SECRETS & AWARDS` },
           ].map((t) => (
             <button

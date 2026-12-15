@@ -13,7 +13,7 @@ import {
   RoomKey,
   RoomPuzzleProgress,
 } from '../types/horror';
-import { ACHIEVEMENTS, ROOMS_METADATA } from '../data/roomsData';
+import { ACHIEVEMENTS, ROOM_PUZZLES, ROOMS_METADATA } from '../data/roomsData';
 import { pointerLockManager } from '../systems/PointerLockManager';
 import { objectiveManager } from '../systems/ObjectiveManager';
 
@@ -440,8 +440,9 @@ export const useGameStore = create<GameState>((set, get) => ({
   closePuzzle: () => set({ activePuzzleId: null }),
 
   markPuzzleSolved: (puzzleId) => {
-    const roomNum = parseInt(puzzleId.replace('puzzle_room_', ''), 10) as RoomId;
-    const roomKey = getRoomKey(roomNum >= 1 && roomNum <= 10 ? roomNum : 1);
+    const def = ROOM_PUZZLES[puzzleId];
+    const roomNum = (def?.roomId ?? (parseInt(puzzleId.replace('puzzle_room_', ''), 10) || 1)) as RoomId;
+    const roomKey = getRoomKey(roomNum >= 1 && roomNum <= 11 ? roomNum : 1);
     set((s) => {
       const existing = s.puzzleProgress[roomKey];
       return {

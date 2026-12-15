@@ -117,6 +117,10 @@ export const PlayerController: React.FC = () => {
     if (obj.kind === 'door' && obj.doorId) {
       if (obj.requiredKey && !state.hasItem(obj.requiredKey)) {
         audioSystem.playMetalImpact(obj.position);
+        if (obj.doorId === 'door_room_10_conjuring') {
+          state.showSubtitle('The door is locked. I need a key.', undefined, 3400);
+          return;
+        }
         setTimeout(() => {
           audioSystem.playKnocking([obj.position[0], 1.5, obj.position[2] - 1.2]);
         }, 420);
