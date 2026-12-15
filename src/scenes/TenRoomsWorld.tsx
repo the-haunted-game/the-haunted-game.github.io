@@ -17,6 +17,7 @@ import {
   Wheelchair,
 } from '../components/Interactions/InteractiveProps';
 import { MorgueSetpiece } from './MorgueSetpiece';
+import { RingTVSetpiece } from './RingTVSetpiece';
 
 /** Key that only materializes after its corresponding room puzzle is solved */
 const GatedKeyPickup: React.FC<{
@@ -92,10 +93,11 @@ const RockingChair: React.FC<{ position: [number, number, number] }> = ({ positi
  */
 const MissMeBloodWall: React.FC = () => {
   const missMeTex = useMemo(() => textureGenerator.getBloodMissMeTexture(), []);
-  const wallPos: [number, number, number] = [5.31, 1.98, -128.0];
+  const localWallPos: [number, number, number] = [5.31, 1.98, -128.0];
+  const worldWallPos: [number, number, number] = [5.31, 1.98, -142.0];
   const checkTimer = useRef(0);
 
-  // Ensure freesound_community.mp3 is preloaded when Room 10 mounts
+  // Ensure freesound_community.mp3 is preloaded when Room 11 mounts
   React.useEffect(() => {
     void audioSystem.preloadMissMeScare();
   }, []);
@@ -108,11 +110,11 @@ const MissMeBloodWall: React.FC = () => {
     const state = useGameStore.getState();
     if (
       state.phase !== 'playing' ||
-      state.currentLevel !== 10 ||
+      state.currentLevel !== 11 ||
       state.inspectedDocument ||
       state.activePuzzleId ||
       state.showJournal ||
-      state.roomScaresCompleted.room_10 ||
+      state.roomScaresCompleted.room_11 ||
       state.getScareEventState('room_10_miss_me_wall_audio') !== 'pending'
     ) {
       return;
@@ -121,10 +123,10 @@ const MissMeBloodWall: React.FC = () => {
     // Require player to have walked into the room (not right at doorway)
     const px = playerRuntime.position.x;
     const pz = playerRuntime.position.z;
-    if (pz > -122.4) return;
+    if (pz > -136.4) return;
 
-    const toWallX = wallPos[0] - px;
-    const toWallZ = wallPos[2] - pz;
+    const toWallX = worldWallPos[0] - px;
+    const toWallZ = worldWallPos[2] - pz;
     const dist = Math.hypot(toWallX, toWallZ);
     if (dist > 6.6 || dist < 0.2) return;
 
@@ -134,12 +136,12 @@ const MissMeBloodWall: React.FC = () => {
     const dot = dirX * playerRuntime.lookDirection.x + dirZ * playerRuntime.lookDirection.z;
 
     if (dot >= 0.58) {
-      horrorAudioManager.triggerRoom10MissMeScare(wallPos, 'miss_me_wall_gaze_discovery');
+      horrorAudioManager.triggerRoom10MissMeScare(worldWallPos, 'miss_me_wall_gaze_discovery');
     }
   });
 
   return (
-    <mesh position={wallPos} rotation={[0, -Math.PI / 2, 0]}>
+    <mesh position={localWallPos} rotation={[0, -Math.PI / 2, 0]}>
       <planeGeometry args={[3.6, 1.8]} />
       <meshStandardMaterial
         map={missMeTex}
@@ -167,27 +169,27 @@ export const TenRoomsWorld: React.FC = () => {
   const rustTex = useMemo(() => textureGenerator.getBasementRust(6, 2), []);
 
   const H = 3.9;
-  const roomIds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as const;
+  const roomIds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
 
   return (
     <group>
-      {/* Continuous 11-Room Floor, Ceiling & Outer Walls (z: +6 down to -152) */}
-      <mesh position={[0, 0, -73]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[11.2, 159]} />
+      {/* Continuous 12-Room Floor, Ceiling & Outer Walls (z: +6 down to -166) */}
+      <mesh position={[0, 0, -80]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[11.2, 173]} />
         <meshStandardMaterial map={floorTex} roughness={0.34} metalness={0.18} />
       </mesh>
-      <mesh position={[0, H, -73]} rotation={[Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[11.2, 159]} />
+      <mesh position={[0, H, -80]} rotation={[Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[11.2, 173]} />
         <meshStandardMaterial map={ceilTex} roughness={0.95} />
       </mesh>
 
       {/* Outer West & East Walls */}
-      <mesh position={[-5.5, H / 2, -73]} receiveShadow>
-        <boxGeometry args={[0.3, H, 159]} />
+      <mesh position={[-5.5, H / 2, -80]} receiveShadow>
+        <boxGeometry args={[0.3, H, 173]} />
         <meshStandardMaterial map={wallTex} roughness={0.88} />
       </mesh>
-      <mesh position={[5.5, H / 2, -73]} receiveShadow>
-        <boxGeometry args={[0.3, H, 159]} />
+      <mesh position={[5.5, H / 2, -80]} receiveShadow>
+        <boxGeometry args={[0.3, H, 173]} />
         <meshStandardMaterial map={wallTex} roughness={0.88} />
       </mesh>
       {/* South Back Wall (z = +6) */}
@@ -196,13 +198,13 @@ export const TenRoomsWorld: React.FC = () => {
         <meshStandardMaterial map={wallTex} roughness={0.88} />
       </mesh>
 
-      {/* Dividing Walls, Doors & Overhead Constant-Safe Lights for all 11 Rooms */}
+      {/* Dividing Walls, Doors & Overhead Constant-Safe Lights for all 12 Rooms */}
       {roomIds.map((id) => {
         const m = ROOMS_METADATA[id];
-        const doorZ = id === 11 ? -151.4 : m.zEnd;
+        const doorZ = id === 12 ? -165.4 : m.zEnd;
         const midZ = (m.zStart + m.zEnd) / 2;
         const doorVariant =
-          id === 11 ? 'exit' : id === 6 || id === 7 || id === 9 ? 'steel' : 'wood';
+          id === 12 ? 'exit' : id === 6 || id === 7 || id === 8 || id === 10 ? 'steel' : 'wood';
 
         return (
           <group key={id}>
@@ -228,8 +230,8 @@ export const TenRoomsWorld: React.FC = () => {
 
             <HorrorDoor doorId={m.doorId} position={[0, 0, doorZ]} variant={doorVariant} />
 
-            {/* Streamed Atmospheric Room Lights (Room 10 kept very dark so flashlight reveals MISS ME) */}
-            {isRoomActive(id) && id !== 10 && (
+            {/* Streamed Atmospheric Room Lights (Room 08 Ring & Room 11 MISS ME kept dark for CRT/flashlight impact) */}
+            {isRoomActive(id) && id !== 8 && id !== 11 && (
               <>
                 <FlickeringLight
                   position={[0, H - 0.1, isLowQuality ? midZ : midZ + 2.8]}
@@ -552,9 +554,22 @@ export const TenRoomsWorld: React.FC = () => {
       </group>
       )}
 
-      {/* ==================== ROOM 08: THE CHAPEL (z: -92 to -106) ==================== */}
+      {/* ==================== ROOM 08: THE RING (z: -92 to -106) ==================== */}
       {isRoomActive(8) && (
-      <group>
+        <group>
+          <RingTVSetpiece />
+          <PuzzlePedestal puzzleId="puzzle_room_08_ring" position={[4.2, 1.25, -98.5]} color="#4c788a" />
+          <GatedKeyPickup
+            itemId="key_room_08_ring"
+            puzzleId="puzzle_room_08_ring"
+            position={[3.95, 1.48, -98.5]}
+          />
+        </group>
+      )}
+
+      {/* ==================== ROOM 09: THE CHAPEL (z: -106 to -120) ==================== */}
+      {isRoomActive(9) && (
+      <group position={[0, 0, -14]}>
         {/* Wooden Chapel Pews */}
         {[-95.5, -98.0, -100.2].map((pz, i) => (
           <group key={i}>
@@ -601,9 +616,9 @@ export const TenRoomsWorld: React.FC = () => {
       </group>
       )}
 
-      {/* ==================== ROOM 09: THE ARCHIVE (z: -106 to -120) ==================== */}
-      {isRoomActive(9) && (
-      <group>
+      {/* ==================== ROOM 10: THE ARCHIVE (z: -120 to -134) ==================== */}
+      {isRoomActive(10) && (
+      <group position={[0, 0, -14]}>
         {/* Towering Filing Cabinet & Shelf Rows */}
         {[
           [-3.4, -110.5],
@@ -641,9 +656,9 @@ export const TenRoomsWorld: React.FC = () => {
       </group>
       )}
 
-      {/* ==================== ROOM 10: THE CONJURING — MISS ME (z: -120 to -134) ==================== */}
-      {isRoomActive(10) && (
-        <group>
+      {/* ==================== ROOM 11: THE CONJURING — MISS ME (z: -134 to -148) ==================== */}
+      {isRoomActive(11) && (
+        <group position={[0, 0, -14]}>
           {/* Hand-painted dark-red blood "MISS ME" message physically attached to East wall */}
           <MissMeBloodWall />
 
@@ -722,9 +737,9 @@ export const TenRoomsWorld: React.FC = () => {
         </group>
       )}
 
-      {/* ==================== ROOM 11: THE FINAL CORRIDOR (z: -134 to -152) ==================== */}
-      {isRoomActive(11) && (
-      <group>
+      {/* ==================== ROOM 12: THE FINAL CORRIDOR (z: -148 to -166) ==================== */}
+      {isRoomActive(12) && (
+      <group position={[0, 0, -14]}>
         <WallWriting text="409 • 1974 • ELENA" position={[-5.25, 2.0, -142.0]} rotation={[0, Math.PI / 2, 0]} scale={[3.4, 1.1, 1]} />
         <WallWriting text="IT FOLLOWS YOU" position={[5.25, 2.0, -145.5]} rotation={[0, -Math.PI / 2, 0]} scale={[3.4, 1.1, 1]} />
         {[-137, -141, -145, -149].map((bz, i) => (

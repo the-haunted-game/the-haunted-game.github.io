@@ -69,23 +69,26 @@ const AUDIO_SCARES_BY_ROOM: Record<
     { title: 'FOOTSTEPS IN COLD STORAGE', kind: 'footsteps_behind', audio: 'deep_stinger' },
   ],
   8: [
+    { title: 'THE RING BROADCAST', kind: 'radio_static_warning', audio: 'radio_burst' },
+  ],
+  9: [
     { title: 'CHAPEL DOOR SLAM', kind: 'door_creak_slam', audio: 'door_slam', subtitle: 'The heavy sanctuary doors shook...' },
     { title: 'PEW FOOTSTEPS', kind: 'footsteps_behind', audio: 'deep_stinger' },
     { title: 'WHISPER AT THE ALTAR', kind: 'silence_ear_whisper', audio: 'ear_whisper' },
     { title: 'FALLING CANDELABRA', kind: 'ceiling_footsteps_crash', audio: 'ceiling_crash' },
     { title: 'RAPID APPROACH', kind: 'running_behind', audio: 'final_impact' },
   ],
-  9: [
+  10: [
     { title: 'FILING CABINET SLAM', kind: 'door_creak_slam', audio: 'door_slam', subtitle: 'A steel drawer slammed in the next aisle...' },
     { title: 'RADIO WARNING', kind: 'radio_static_warning', audio: 'radio_burst' },
     { title: 'FOOTSTEPS BETWEEN SHELVES', kind: 'footsteps_behind', audio: 'deep_stinger' },
     { title: 'CLOSE EAR BREATHING', kind: 'breathing_ear', audio: 'ear_whisper' },
     { title: 'DOCUMENT HEARTBEAT', kind: 'document_heartbeat', audio: 'deep_stinger' },
   ],
-  10: [
+  11: [
     { title: 'MISS ME WALL DISCOVERY', kind: 'silence_ear_whisper', audio: 'ear_whisper', subtitle: 'MISS ME...' },
   ],
-  11: [
+  12: [
     { title: 'APPROACHING CORRIDOR STEPS', kind: 'footsteps_behind', audio: 'deep_stinger', subtitle: 'Something is walking right behind me...' },
     { title: 'CORRIDOR SILENCE WHISPER', kind: 'silence_ear_whisper', audio: 'ear_whisper' },
     { title: 'SPRINTING FROM BEHIND', kind: 'running_behind', audio: 'door_slam' },
@@ -94,9 +97,9 @@ const AUDIO_SCARES_BY_ROOM: Record<
   ],
 };
 
-// Build all distinct audio-driven psychological jump scares across all 11 rooms
+// Build all distinct audio-driven psychological jump scares across all 12 rooms
 export const ALL_50_SCARES: Record<string, AudioScareDef> = {};
-([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as RoomId[]).forEach((roomId) => {
+([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as RoomId[]).forEach((roomId) => {
   AUDIO_SCARES_BY_ROOM[roomId].forEach((entry, idx) => {
     const id = `R${roomId.toString().padStart(2, '0')}_A${idx + 1}`;
     ALL_50_SCARES[id] = {

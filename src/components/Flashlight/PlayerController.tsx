@@ -10,6 +10,7 @@ import { audioSystem } from '../../systems/AudioSystem';
 import { horrorAudioManager } from '../../systems/HorrorAudioManager';
 import { horrorDirector } from '../../systems/HorrorDirector';
 import { torchDisturbanceController } from '../../systems/TorchDisturbanceController';
+import { ringTVController } from '../../systems/RingTVController';
 import { jumpScareManager } from '../../systems/JumpScareManager';
 import { pointerLockManager } from '../../systems/PointerLockManager';
 import { detectTouchDevice, mobileInputController } from '../../systems/MobileInputController';
@@ -486,16 +487,19 @@ export const PlayerController: React.FC = () => {
       flashTargetRef.current.position.copy(targetPosVec.current);
       flashlightRef.current.target = flashTargetRef.current;
 
-      const torchMult = torchDisturbanceController.getIntensityMultiplier(
-        performance.now(),
-        state.settings.reducedFlashing
-      );
+      const nowPerf = performance.now();
+      const torchMult =
+        torchDisturbanceController.getIntensityMultiplier(nowPerf, state.settings.reducedFlashing) *
+        ringTVController.getPostFlickerMultiplier(nowPerf, state.settings.reducedFlashing);
       flashlightRef.current.intensity = state.flashlightOn
         ? 19.0 * state.settings.flashlightSensitivity * torchMult
         : 0;
       if (fillLightRef.current) {
         fillLightRef.current.position.copy(camera.position);
-        fillLightRef.current.intensity = state.flashlightOn ? 0.18 + 0.47 * torchMult : 0.18;
+        const darkRoomFill = ringTVController.isDarkeningRoom() ? 0.04 : 0.18;
+        fillLightRef.current.intensity = state.flashlightOn
+          ? darkRoomFill + 0.47 * torchMult
+          : darkRoomFill;
       }
     }
 
@@ -507,10 +511,10 @@ export const PlayerController: React.FC = () => {
 
       if (state.isRunning !== running) state.setIsRunning(running);
 
-      // Detect which of the 11 rooms the player is in by Z coordinate
+      // Detect which of the 12 rooms the player is in by Z coordinate
       const pz = playerRuntime.position.z;
       let detectedRoom: RoomId = 1;
-      for (const r of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as RoomId[]) {
+      for (const r of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as RoomId[]) {
         const meta = ROOMS_METADATA[r];
         if (pz <= meta.zStart && pz >= meta.zEnd) {
           detectedRoom = r;

@@ -218,7 +218,7 @@ class HorrorAudioManagerImpl {
     const state = useGameStore.getState();
 
     const persisted = state.getScareEventState(eventId);
-    if (persisted === 'completed' || persisted === 'executing' || state.roomScaresCompleted.room_10) {
+    if (persisted === 'completed' || persisted === 'executing' || state.roomScaresCompleted.room_11) {
       this.missMeState = 'completed';
     }
 
@@ -234,7 +234,7 @@ class HorrorAudioManagerImpl {
       this.missMeState = 'completed';
       const cur = useGameStore.getState();
       cur.setScareEventState(eventId, 'completed', false);
-      cur.markRoomScareCompleted(10);
+      cur.markRoomScareCompleted(11);
     });
 
     if (!res.ok) {
@@ -244,7 +244,7 @@ class HorrorAudioManagerImpl {
     }
 
     state.setScareEventState(eventId, 'completed', false);
-    state.markRoomScareCompleted(10);
+    state.markRoomScareCompleted(11);
     if (!state.settings.reducedMotion) {
       state.setCameraShake(0.42 * state.settings.motionIntensity);
       window.setTimeout(() => useGameStore.getState().setCameraShake(0), 420);

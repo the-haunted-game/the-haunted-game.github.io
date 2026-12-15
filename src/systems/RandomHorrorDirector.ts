@@ -148,52 +148,61 @@ export const PRIMARY_ROOM_SCARES: Record<RoomId, PrimaryRoomScareDef> = {
     },
   },
   8: {
-    id: 'room_08_chapel_bell',
+    id: 'room_08_the_ring_tv_sequence',
     roomId: 8,
+    title: 'The Ring — Scripted Television Sequence',
+    category: 'cinematic',
+    audioEventId: 'ROOM_01_MONITOR_STATIC',
+    position: [0, 1.55, -100.8],
+    proximityControlled: true, // Handled independently by RingTVController (5s active gameplay trigger)
+  },
+  9: {
+    id: 'room_08_chapel_bell',
+    roomId: 9,
     title: 'Altar Candles Extinguish & Bell Tolls',
     category: 'environmental',
     audioEventId: 'ROOM_08_CHURCH_BELL',
     durationMs: 3300,
-    position: [0, 1.8, -102.5],
+    position: [0, 1.8, -116.5],
     subtitle: 'A cold draft snuffed out the chapel candles as a distant bell tolled.',
     onVisualEffect: () => {
       useGameStore.getState().updateEnvState({ candlesOut: true });
       window.setTimeout(() => useGameStore.getState().updateEnvState({ candlesOut: false }), 5000);
     },
   },
-  9: {
+  10: {
     id: 'room_09_archive_typewriter',
-    roomId: 9,
+    roomId: 10,
     title: 'Archive Typewriter Starts Typing',
     category: 'audio',
     audioEventId: 'ROOM_09_TYPEWRITER',
     durationMs: 2200,
-    position: [3.4, 1.15, -110.5],
+    position: [3.4, 1.15, -124.5],
     subtitle: 'Keys clattered rapidly on an empty typewriter between the shelves...',
   },
-  10: {
+  11: {
     id: 'room_10_miss_me_wall_audio',
-    roomId: 10,
+    roomId: 11,
     title: 'MISS ME Blood Wall Discovery',
     category: 'cinematic',
     audioEventId: 'ROOM_10_MISS_ME_WALL',
-    position: [5.2, 1.95, -128.0],
-    proximityControlled: true, // Triggered strictly on wall discovery/gaze inside Room 10, NEVER on room entry
+    position: [5.2, 1.95, -142.0],
+    proximityControlled: true, // Triggered strictly on wall discovery/gaze inside Room 11, NEVER on room entry
     onVisualEffect: () => {
-      horrorAudioManager.triggerRoom10MissMeScare([5.2, 1.95, -128.0], 'dev_manual');
+      horrorAudioManager.triggerRoom10MissMeScare([5.2, 1.95, -142.0], 'dev_manual');
     },
   },
-  11: {
+  12: {
     id: 'room_10_corridor_event',
-    roomId: 11,
+    roomId: 12,
     title: 'Final Corridor Door Slam & Flicker',
     category: 'cinematic',
     audioEventId: 'ROOM_10_DOOR_SLAM',
     durationMs: 2000,
-    position: [0, 1.6, -134.4],
+    position: [0, 1.6, -148.4],
     subtitle: 'Something slammed the heavy corridor door shut behind you.',
     onVisualEffect: (scale) => {
-      triggerBriefRoomFlicker(11, 440);
+      triggerBriefRoomFlicker(12, 440);
       pulseShake(0.36 * scale, 280);
     },
   },
@@ -395,10 +404,11 @@ class RandomHorrorDirectorImpl {
       }
     }
 
-    // 2. Independent Finite One-Time Thunderstorm Events (suppressed in Room 06 so kiravale-horror.mp3 is sole horror audio)
+    // 2. Independent Finite One-Time Thunderstorm Events (suppressed in Room 06 & Room 08 TV room)
     const nextThunderId = this.getNextPendingThunderId();
     if (
       this.trackedRoom !== 6 &&
+      this.trackedRoom !== 8 &&
       nextThunderId &&
       !this.thunderInProgress &&
       !this.r01LaughCountdownActive &&
@@ -482,7 +492,7 @@ class RandomHorrorDirectorImpl {
 
   /** Development-only manual trigger (still obeys strict one-time registry!) */
   public triggerEventById(eventId: string): boolean {
-    for (const roomId of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as RoomId[]) {
+    for (const roomId of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as RoomId[]) {
       const def = PRIMARY_ROOM_SCARES[roomId];
       if (def.id === eventId) {
         return this.executePrimaryScare(def, 'dev_manual_button');

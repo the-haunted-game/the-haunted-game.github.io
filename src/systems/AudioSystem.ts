@@ -1937,7 +1937,8 @@ class AudioSystemImpl {
   /** Plays subtle non-scare background room atmosphere ONLY (Room 06 uses dedicated kiravale-horror.mp3 only) */
   public playRoomAmbientCue(roomId: number) {
     if (!this.ctx || this.ctx.state !== 'running') return;
-    if (roomId === 10) {
+    // Room 08 (The Ring) & Room 11 (The Conjuring: MISS ME) — stay quiet for maximum tension
+    if (roomId === 8 || roomId === 11) {
       this.playDissonantPianoNote();
     }
   }

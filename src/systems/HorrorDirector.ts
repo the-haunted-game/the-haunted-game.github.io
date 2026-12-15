@@ -3,6 +3,7 @@ import { audioSystem } from './AudioSystem';
 import { horrorAudioManager } from './HorrorAudioManager';
 import { randomHorrorDirector } from './RandomHorrorDirector';
 import { torchDisturbanceController } from './TorchDisturbanceController';
+import { ringTVController } from './RingTVController';
 
 /**
  * Psychological HorrorAudioDirector & EnvironmentalEventManager:
@@ -50,15 +51,19 @@ class HorrorDirectorImpl {
     this.ensureRoom06Subscription();
     randomHorrorDirector.reset();
     torchDisturbanceController.reset();
+    ringTVController.reset();
   }
 
   public tick(now: number) {
     this.ensureRoom06Subscription();
     this.syncRoom06MusicFromStore();
 
-    // Centralized one-time supernatural torch disturbance controller (Rooms 03, 06, 09, 10 only)
+    // Centralized one-time supernatural torch disturbance controller (Rooms 01, 03, 07, 09, 11 only)
     // Called before early pause/modal return so pause durations never accumulate into its countdown
     torchDisturbanceController.tick(now);
+
+    // Independent one-time scripted TV sequence controller for Room 08 — The Ring
+    ringTVController.tick(now);
 
     const state = useGameStore.getState();
     if (

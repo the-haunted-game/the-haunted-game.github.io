@@ -33,7 +33,7 @@ export const JournalModal: React.FC = () => {
 
   if (!showJournal) return null;
 
-  const roomIds: RoomId[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+  const roomIds: RoomId[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
   const handleClose = () => {
     setShowJournal(false);

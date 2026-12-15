@@ -179,7 +179,7 @@ const SAVE_KEY = 'the_haunted_psych_v4';
 
 function createInitialPuzzleProgress(): Record<RoomKey, RoomPuzzleProgress> {
   const map = {} as Record<RoomKey, RoomPuzzleProgress>;
-  ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as RoomId[]).forEach((id) => {
+  ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as RoomId[]).forEach((id) => {
     const rk = getRoomKey(id);
     map[rk] = {
       roomKey: rk,
@@ -196,7 +196,7 @@ function createInitialPuzzleProgress(): Record<RoomKey, RoomPuzzleProgress> {
 
 function createInitialDiscoveredHints(): Record<RoomKey, InspectableDocument | null> {
   const map = {} as Record<RoomKey, InspectableDocument | null>;
-  ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as RoomId[]).forEach((id) => {
+  ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as RoomId[]).forEach((id) => {
     map[getRoomKey(id)] = null;
   });
   return map;
@@ -204,7 +204,7 @@ function createInitialDiscoveredHints(): Record<RoomKey, InspectableDocument | n
 
 function createInitialRoomScaresCompleted(): Record<RoomKey, boolean> {
   const map = {} as Record<RoomKey, boolean>;
-  ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as RoomId[]).forEach((id) => {
+  ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as RoomId[]).forEach((id) => {
     map[getRoomKey(id)] = false;
   });
   return map;
@@ -326,7 +326,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     const nextMap = { ...s.roomObjectives };
     const nextCompleted = [...s.completedStages];
 
-    ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as RoomId[]).forEach((r) => {
+    ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as RoomId[]).forEach((r) => {
       const evaluated = objectiveManager.evaluateRoomState(r, {
         discoveredClueRoomIds: clueRoomIds,
         solvedPuzzles: s.solvedPuzzles,
@@ -715,7 +715,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       }
       const freshPuzzles = createInitialPuzzleProgress();
       if (data.puzzleProgress && typeof data.puzzleProgress === 'object') {
-        ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as RoomId[]).forEach((id) => {
+        ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as RoomId[]).forEach((id) => {
           const rk = getRoomKey(id);
           if (data.puzzleProgress[rk]) {
             freshPuzzles[rk] = { ...freshPuzzles[rk], ...data.puzzleProgress[rk], roomKey: rk };
@@ -724,14 +724,14 @@ export const useGameStore = create<GameState>((set, get) => ({
       }
       const freshHints = createInitialDiscoveredHints();
       if (data.discoveredHints && typeof data.discoveredHints === 'object') {
-        ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as RoomId[]).forEach((id) => {
+        ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as RoomId[]).forEach((id) => {
           const rk = getRoomKey(id);
           if (data.discoveredHints[rk]) freshHints[rk] = data.discoveredHints[rk];
         });
       }
       const freshScaresCompleted = createInitialRoomScaresCompleted();
       if (data.roomScaresCompleted && typeof data.roomScaresCompleted === 'object') {
-        ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as RoomId[]).forEach((id) => {
+        ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as RoomId[]).forEach((id) => {
           const rk = getRoomKey(id);
           if (typeof data.roomScaresCompleted[rk] === 'boolean') {
             freshScaresCompleted[rk] = data.roomScaresCompleted[rk];

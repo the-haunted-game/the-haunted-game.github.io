@@ -82,6 +82,17 @@ class LightingControllerImpl {
       hemiIntensity: 0.14,
     },
     8: {
+      // Room 08 — The Ring (cold CRT observation room)
+      fogColor: '#040608',
+      fogDensity: 0.078,
+      ambientIntensity: 0.095,
+      ambientColor: '#2c3d46',
+      hemiSkyColor: '#3a525e',
+      hemiGroundColor: '#070a0d',
+      hemiIntensity: 0.1,
+    },
+    9: {
+      // Room 09 — The Chapel
       fogColor: '#0a0706',
       fogDensity: 0.068,
       ambientIntensity: 0.16,
@@ -90,7 +101,8 @@ class LightingControllerImpl {
       hemiGroundColor: '#16100d',
       hemiIntensity: 0.14,
     },
-    9: {
+    10: {
+      // Room 10 — The Archive
       fogColor: '#080706',
       fogDensity: 0.07,
       ambientIntensity: 0.17,
@@ -99,8 +111,8 @@ class LightingControllerImpl {
       hemiGroundColor: '#14120e',
       hemiIntensity: 0.14,
     },
-    10: {
-      // Room 10 — The Conjuring: MISS ME (very dark abandoned chamber; flashlight reveals blood writing)
+    11: {
+      // Room 11 — The Conjuring: MISS ME (very dark abandoned chamber; flashlight reveals blood writing)
       fogColor: '#040405',
       fogDensity: 0.082,
       ambientIntensity: 0.075,
@@ -109,8 +121,8 @@ class LightingControllerImpl {
       hemiGroundColor: '#090708',
       hemiIntensity: 0.09,
     },
-    11: {
-      // Room 11 — The Final Corridor
+    12: {
+      // Room 12 — The Final Corridor
       fogColor: '#0c0405',
       fogDensity: 0.074,
       ambientIntensity: 0.15,
