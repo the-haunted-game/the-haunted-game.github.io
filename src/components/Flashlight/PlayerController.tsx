@@ -139,11 +139,8 @@ export const PlayerController: React.FC = () => {
       if (obj.onSpecialTrigger === 'elevator_descent') {
         if (elevatorController.canStartDescent()) {
           elevatorController.startDescent();
-          return;
         }
-        // Already descended earlier in this playthrough — keep elevator walkthrough open
-        state.setDoorOpen(obj.doorId, true);
-        audioSystem.playDoorCreak(obj.position);
+        // Permanent one-way transition: never reopen or return to Room 12 after completion
         return;
       }
 
@@ -563,11 +560,16 @@ export const PlayerController: React.FC = () => {
       // Detect which of the 13 rooms the player is in by Z coordinate
       const pz = playerRuntime.position.z;
       let detectedRoom: RoomId = 1;
-      for (const r of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] as RoomId[]) {
-        const meta = ROOMS_METADATA[r];
-        if (pz <= meta.zStart && pz >= meta.zEnd) {
-          detectedRoom = r;
-          break;
+      if (elevatorController.isOneWayLocked()) {
+        // Permanent one-way transition: once in Room 13, progression can never revert to Room 12
+        detectedRoom = 13;
+      } else {
+        for (const r of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] as RoomId[]) {
+          const meta = ROOMS_METADATA[r];
+          if (pz <= meta.zStart && pz >= meta.zEnd) {
+            detectedRoom = r;
+            break;
+          }
         }
       }
       if (detectedRoom !== state.currentLevel) {

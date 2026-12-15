@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { INTERACTIVE_OBJECTS, InteractiveObjectDef } from './InteractionSystem';
+import { elevatorController } from './ElevatorController';
 
 interface InteractionQueryState {
   flashlightOn: boolean;
@@ -46,6 +47,13 @@ class InteractionManagerImpl {
 
   public isAvailable(obj: InteractiveObjectDef, state: InteractionQueryState): boolean {
     if (obj.requiresFlashlight && !state.flashlightOn) return false;
+    // Permanently disable elevator return interaction once one-way descent completes (or during descent)
+    if (
+      obj.onSpecialTrigger === 'elevator_descent' &&
+      (elevatorController.isOneWayLocked() || elevatorController.isPlayerLocked())
+    ) {
+      return false;
+    }
     if (obj.kind === 'key') {
       if (obj.keyItemId && state.inventory.includes(obj.keyItemId)) return false;
       if (obj.requiredPuzzle && !state.solvedPuzzles.includes(obj.requiredPuzzle)) return false;

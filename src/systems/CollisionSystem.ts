@@ -1,5 +1,6 @@
 import { AABB } from '../types/horror';
 import { ROOMS_METADATA } from '../data/roomsData';
+import { elevatorController } from './ElevatorController';
 
 const PLAYER_RADIUS = 0.38;
 
@@ -100,9 +101,23 @@ class CollisionSystemImpl {
   }
 
   private collides(x: number, z: number, openedDoors: Record<string, boolean>): boolean {
+    // Permanent one-way elevator barrier: once Room 13 is reached, Room 12 is physically sealed forever
+    const oneWayLocked = elevatorController.isOneWayLocked();
+    if (oneWayLocked && z + PLAYER_RADIUS > -165.4) {
+      return true;
+    }
+    // Once player exits the elevator into Room 13, seal the North elevator entrance at z = -168.3
+    if (elevatorController.isRoom13EntrySealed() && z + PLAYER_RADIUS > -168.35) {
+      return true;
+    }
+
     for (let i = 0; i < this.staticColliders.length; i++) {
       const box = this.staticColliders[i];
-      if (box.doorId && openedDoors[box.doorId]) continue;
+      if (box.doorId === 'door_room_10' && oneWayLocked) {
+        // Never allow returning through the Room 12 elevator doorway after one-way transition
+      } else if (box.doorId && openedDoors[box.doorId]) {
+        continue;
+      }
       if (
         x + PLAYER_RADIUS > box.minX &&
         x - PLAYER_RADIUS < box.maxX &&

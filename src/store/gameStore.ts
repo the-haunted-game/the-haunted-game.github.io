@@ -751,8 +751,21 @@ export const useGameStore = create<GameState>((set, get) => ({
         freshScaresCompleted.room_07 = true;
         freshEventStates['room_07_corpse_sit'] = 'completed';
       }
+      // Enforce permanent one-way elevator transition to Room 13 across save/load (including mid-descent saves)
+      const elevatorOneWayDone =
+        freshEventStates['room_12_elevator_one_way_completed'] === 'completed' ||
+        freshEventStates['room_12_elevator_descent_to_room_13'] === 'completed' ||
+        lvl === 13;
+      const effectiveLvl: RoomId = elevatorOneWayDone ? 13 : lvl;
+      if (elevatorOneWayDone) {
+        freshEventStates['room_12_elevator_descent_to_room_13'] = 'completed';
+        freshEventStates['room_12_elevator_one_way_completed'] = 'completed';
+        if (playerRuntime.position.z > -169.4) {
+          playerRuntime.position = { x: 0, y: 1.65, z: -170.2 };
+        }
+      }
       set({
-        currentLevel: lvl,
+        currentLevel: effectiveLvl,
         completedStages: Array.isArray(data.completedStages) ? data.completedStages : [],
         roomObjectives: data.roomObjectives || objectiveManager.createInitialStates(),
         inventory: Array.isArray(data.inventory) ? data.inventory : [],

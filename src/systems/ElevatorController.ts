@@ -4,6 +4,7 @@ import { audioSystem } from './AudioSystem';
 const IS_DEV = Boolean((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV);
 
 export const ELEVATOR_EVENT_ID = 'room_12_elevator_descent_to_room_13';
+export const ELEVATOR_ONE_WAY_COMPLETED_ID = 'room_12_elevator_one_way_completed';
 
 export const ELEVATOR_CABIN_CENTER: readonly [number, number, number] = [0, 0, -166.9];
 const DESCENT_STOP_SEC = 12.0;
@@ -48,6 +49,12 @@ class ElevatorControllerImpl {
   private lastPerfMs = 0;
   private sessionExecuted = false;
 
+  // Post-arrival Room 13 exit tracking: once player walks into Room 13, North doors close & seal permanently
+  private oneWayLocked = false;
+  private playerExitedIntoRoom13 = false;
+  private northCloseElapsedSec = 0;
+  private lastPostPerfMs = 0;
+
   // One-shot sequence transition flags within the single descent
   private impactPlayed = false;
   private doorsOpened = false;
@@ -62,6 +69,10 @@ class ElevatorControllerImpl {
     this.elapsedSec = 0;
     this.lastPerfMs = 0;
     this.sessionExecuted = false;
+    this.oneWayLocked = false;
+    this.playerExitedIntoRoom13 = false;
+    this.northCloseElapsedSec = 0;
+    this.lastPostPerfMs = 0;
     this.resetCueFlags();
   }
 
@@ -72,9 +83,33 @@ class ElevatorControllerImpl {
 
   public isCompleted(): boolean {
     if (this.sessionExecuted && !this.active) return true;
-    const persisted = useGameStore.getState().getScareEventState(ELEVATOR_EVENT_ID);
-    if (persisted === 'completed' || persisted === 'executing') {
+    const state = useGameStore.getState();
+    const persisted = state.getScareEventState(ELEVATOR_EVENT_ID);
+    const oneWay = state.getScareEventState(ELEVATOR_ONE_WAY_COMPLETED_ID);
+    if (persisted === 'completed' || persisted === 'executing' || oneWay === 'completed') {
       this.sessionExecuted = true;
+      return true;
+    }
+    return false;
+  }
+
+  /** Permanent one-way lock: true once the elevator has arrived at Room 13 (blocks Room 12 forever) */
+  public isOneWayLocked(): boolean {
+    if (this.oneWayLocked) return true;
+    const state = useGameStore.getState();
+    if (state.getScareEventState(ELEVATOR_ONE_WAY_COMPLETED_ID) === 'completed') {
+      this.oneWayLocked = true;
+      return true;
+    }
+    return false;
+  }
+
+  /** True once the player has exited into Room 13 (or loaded a Room 13 save), sealing the North doors shut */
+  public isRoom13EntrySealed(): boolean {
+    if (!this.isOneWayLocked()) return false;
+    if (this.playerExitedIntoRoom13) return true;
+    if (playerRuntime.position.z <= -169.1) {
+      this.playerExitedIntoRoom13 = true;
       return true;
     }
     return false;
@@ -130,19 +165,57 @@ class ElevatorControllerImpl {
       audioSystem.preloadElevatorAudio();
     }
 
-    // If not active, check whether descent was already completed
+    // If not active, handle post-arrival permanent one-way state (doors close after player exits into Room 13)
     if (!this.active) {
-      const done = this.isCompleted();
+      const oneWay = this.isOneWayLocked();
+      if (oneWay) {
+        // Detect the moment the player walks out of the elevator cabin into Room 13 (z <= -169.1)
+        if (!this.playerExitedIntoRoom13 && playerRuntime.position.z <= -169.1) {
+          this.playerExitedIntoRoom13 = true;
+          this.northCloseElapsedSec = 0;
+          this.lastPostPerfMs = nowPerfMs;
+          audioSystem.playDoorCreak([0, 1.5, -168.3]);
+          audioSystem.playMetalImpact([0, 1.5, -168.3], 'env');
+          state.showSubtitle('The elevator doors sealed shut behind you. There is no way back.', undefined, 3800);
+        }
+
+        let northDoorOpen = 1;
+        if (this.playerExitedIntoRoom13) {
+          if (this.lastPostPerfMs === 0) {
+            // Loaded directly into sealed Room 13 save -> doors already closed
+            northDoorOpen = 0;
+          } else {
+            const dt = Math.min(Math.max(0, (nowPerfMs - this.lastPostPerfMs) / 1000), 0.08);
+            this.lastPostPerfMs = nowPerfMs;
+            this.northCloseElapsedSec += dt;
+            northDoorOpen = Math.max(0, 1 - this.northCloseElapsedSec / 0.9);
+          }
+        }
+
+        return {
+          active: false,
+          completed: true,
+          elapsedSec: SEQUENCE_END_SEC,
+          southDoorOpen: 0, // Room 12 side stays PERMANENTLY SEALED
+          northDoorOpen,
+          cabinOffset: [0, 0, 0],
+          cameraOffset: [0, 0, 0],
+          lightIntensity: this.playerExitedIntoRoom13 ? 0.35 : 1.05,
+          floorLabel: '-13',
+          shaftScroll: 0,
+        };
+      }
+
       return {
         active: false,
-        completed: done,
-        elapsedSec: done ? SEQUENCE_END_SEC : 0,
-        southDoorOpen: done ? 1 : 0,
-        northDoorOpen: done ? 1 : 0,
+        completed: false,
+        elapsedSec: 0,
+        southDoorOpen: 0,
+        northDoorOpen: 0,
         cabinOffset: [0, 0, 0],
         cameraOffset: [0, 0, 0],
-        lightIntensity: done ? 1.15 : 0.75,
-        floorLabel: done ? '-13' : '01',
+        lightIntensity: 0.75,
+        floorLabel: '01',
         shaftScroll: 0,
       };
     }
@@ -272,13 +345,17 @@ class ElevatorControllerImpl {
     // Passing shaft slit scroll speed
     const shaftScroll = t < 1.5 ? 0 : t < DESCENT_STOP_SEC ? (t - 1.5) * 3.4 : (DESCENT_STOP_SEC - 1.5) * 3.4;
 
-    // Finish sequence cleanly once doors have opened into Room 13
+    // Finish sequence cleanly once doors have opened into Room 13 -> enforce permanent one-way lock
     if (t >= SEQUENCE_END_SEC) {
       this.active = false;
+      this.oneWayLocked = true;
       audioSystem.stopElevatorDescentAudio();
-      state.setScareEventState(ELEVATOR_EVENT_ID, 'completed', true);
+      state.setScareEventState(ELEVATOR_EVENT_ID, 'completed', false);
+      state.setScareEventState(ELEVATOR_ONE_WAY_COMPLETED_ID, 'completed', true);
       if (IS_DEV) {
-        console.info(`[ELEVATOR] ${ELEVATOR_EVENT_ID} | COMPLETED -> Room 13 unlocked`);
+        console.info(
+          `[ELEVATOR] ${ELEVATOR_EVENT_ID} & ${ELEVATOR_ONE_WAY_COMPLETED_ID} | COMPLETED -> One-way lock active`
+        );
       }
     }
 
