@@ -441,7 +441,13 @@ export const GameHUD: React.FC = () => {
                 </div>
               )}
 
-              <p className="font-inter text-sm text-[#b8b2a6] leading-relaxed whitespace-pre-line">
+              <p
+                className={`text-sm leading-relaxed whitespace-pre-wrap tabular-nums ${
+                  inspectedDocument.medium === 'terminal' || inspectedDocument.medium === 'medical_display'
+                    ? 'font-mono text-[#c4f2df] tracking-wide'
+                    : 'font-inter text-[#d8d2c6]'
+                }`}
+              >
                 {inspectedDocument.hauntedRevealed
                   ? 'The photograph has changed. The door at the end of the empty corridor is now wide open, and fresh red handwriting has appeared across the print.'
                   : inspectedDocument.content}

@@ -276,11 +276,13 @@ export const TenRoomsWorld: React.FC = () => {
         <mesh position={[-2.1, 1.32, 0.64]}>
           <planeGeometry args={[0.38, 0.28]} />
           <meshStandardMaterial
-            color={envState.monitorStatic ? '#4cf2bd' : '#10382d'}
-            emissive={envState.monitorStatic ? '#6affd0' : '#2aa882'}
-            emissiveIntensity={envState.monitorStatic ? 2.6 : 1.1}
+            color={envState.monitorStatic ? '#4cf2bd' : '#185240'}
+            emissive={envState.monitorStatic ? '#6affd0' : '#32c898'}
+            emissiveIntensity={envState.monitorStatic ? 2.6 : 1.45}
           />
         </mesh>
+        {/* Subtle CRT desk glow so Room 01 arithmetic terminal & phone are clearly noticeable */}
+        <pointLight position={[-2.15, 1.42, 0.85]} color="#48d8a8" intensity={0.6} distance={3.2} decay={2} />
         {/* Old Rotary Telephone on Reception Desk (vibrates subtly while ringing!) */}
         <mesh
           position={[
@@ -701,15 +703,20 @@ export const TenRoomsWorld: React.FC = () => {
             </mesh>
           </group>
 
-          {/* Crooked Shattered Portrait Frame on West Wall */}
+          {/* Crooked Shattered Portrait Frame on West Wall (weathered brass frame for clear flashlight visibility) */}
           <group position={[-5.3, 1.9, -129.8]} rotation={[0, Math.PI / 2, -0.18]}>
             <mesh>
               <boxGeometry args={[0.92, 1.18, 0.05]} />
-              <meshStandardMaterial color="#1a1410" roughness={0.88} />
+              <meshStandardMaterial color="#6e5736" metalness={0.55} roughness={0.5} />
             </mesh>
             <mesh position={[0, 0, 0.03]}>
               <planeGeometry args={[0.76, 1.02]} />
-              <meshStandardMaterial color="#0e0d0c" roughness={0.95} />
+              <meshStandardMaterial
+                color="#26211c"
+                emissive="#1a1510"
+                emissiveIntensity={0.45}
+                roughness={0.85}
+              />
             </mesh>
           </group>
         </group>

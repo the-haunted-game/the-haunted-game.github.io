@@ -178,15 +178,15 @@ export const ROOM_PUZZLES: Record<string, PuzzleDef> = {
     roomId: 1,
     title: 'HIDDEN RECEPTION DRAWER LOCK',
     description:
-      'Enter the 3-digit intake code using the Reception Terminal and the Night-Shift Voicemail.',
-    hint: 'Combine Ward number, Paid nights, and Unbilled nights from the terminal.',
+      'Calculate the 3-digit intake code: Ward, Paid Nights, and the difference between Voided Discharge Day and Admission Day.',
+    hint: 'Use Ward (4), Paid Nights (0), and calculate 21 − 12 = ? for the 3rd digit.',
     progressiveHints: [
-      'Investigate the flickering computer terminal and the old telephone on the reception desk.',
-      'Connect the voicemail code formula with the three numbers shown on Elena Vance\'s intake screen.',
-      'Enter the 3 digits in order: [Ward Number] then [Paid Nights] then [Unbilled Nights].',
+      'Inspect the glowing Reception Terminal and listen to the Old Telephone on the reception desk.',
+      'Note her Ward number, Paid Nights, Admission Day (12), and Voided Discharge Day (21) on the terminal.',
+      'Subtract Admission Day from Discharge Day (21 − 12 = ?) to get the 3rd digit, then enter [Ward] [Paid Nights] [Difference].',
     ],
     wrongFeedback:
-      'Code rejected. Re-check the three numbers on the Reception Terminal: Ward, Paid Nights, and Unbilled Nights.',
+      'Code rejected. Re-check the terminal numbers and calculate the difference between Discharge Day (21) and Admission Day (12).',
     type: 'code',
     solution: '409',
     rewardKeyId: 'key_room_01',
@@ -365,15 +365,15 @@ export const ROOM_PUZZLES: Record<string, PuzzleDef> = {
     roomId: 10,
     title: 'ANTIQUE WARDROBE BRASS LOCKBOX',
     description:
-      'Enter the 3-digit code from the blood message on the east wall and the portrait frame clue.',
-    hint: 'Count the letters of each word in the blood message, then the total letters.',
+      'Calculate the 3-digit code from the east wall blood message: [1st Word Letters] [2nd Word Letters] [1st + 2nd].',
+    hint: 'Count the letters in each word of the east wall message, then add them together (Digit 1 + Digit 2 = ?).',
     progressiveHints: [
-      'Look at the blood message on the east wall and inspect the crooked portrait frame on the west wall.',
-      'The portrait clue turns the two-word wall message into a 3-digit number using letter counts.',
-      'Enter: [letters in 1st word] [letters in 2nd word] [total letters in both words combined].',
+      'Read the blood message on the east wall and inspect the brass-framed portrait on the west wall.',
+      'Count the number of letters in the 1st word and the 2nd word from the east wall message.',
+      'Add the two word counts together (Digit 1 + Digit 2 = ?) to get the 3rd digit, then enter all 3 digits.',
     ],
     wrongFeedback:
-      'Lockbox stayed shut. Count the letters in the first word, the second word, and both words together.',
+      'Lockbox stayed shut. Count the letters in each word on the east wall and add them together (Digit 1 + Digit 2) for the 3rd digit.',
     type: 'code',
     solution: '426',
     rewardKeyId: 'key_room_10_conjuring',
