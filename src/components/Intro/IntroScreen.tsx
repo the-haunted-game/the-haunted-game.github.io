@@ -256,6 +256,10 @@ export const IntroScreen: React.FC = () => {
               <span>Swipe — Look</span>
               <span>Tap Objects — Interact</span>
             </div>
+
+            <footer className="mt-10 font-cinzel text-[10px] tracking-[0.24em] text-[#5c5652]">
+              © 2026 Deepak Aruldoss. All Rights Reserved.
+            </footer>
           </motion.div>
         )}
       </AnimatePresence>

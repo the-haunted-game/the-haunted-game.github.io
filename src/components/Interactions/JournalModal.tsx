@@ -8,7 +8,7 @@ import { RoomId } from '../../types/horror';
 
 /**
  * Interactive Investigator's Journal [J]:
- * Displays discovered clues & documents, 10-room progression & collected keys,
+ * Displays discovered clues & documents, 13-room progression & collected keys,
  * hidden secrets, and unlocked achievements.
  */
 export const JournalModal: React.FC = () => {
@@ -33,7 +33,9 @@ export const JournalModal: React.FC = () => {
 
   if (!showJournal) return null;
 
-  const roomIds: RoomId[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+  const roomIds = (Object.keys(ROOMS_METADATA).map(Number) as RoomId[]).sort((a, b) => a - b);
+  const totalRooms = roomIds.length;
+  const collectedKeysCount = roomIds.filter((id) => inventory.includes(ROOMS_METADATA[id].keyId)).length;
 
   const handleClose = () => {
     setShowJournal(false);
@@ -75,7 +77,7 @@ export const JournalModal: React.FC = () => {
         <div className="grid grid-cols-3 gap-2 mb-4">
           {[
             { id: 'clues', label: `CLUES (${discoveredClues.length})` },
-            { id: 'rooms', label: `11 ROOMS (${inventory.length}/11 KEYS)` },
+            { id: 'rooms', label: `${totalRooms} ROOMS (${collectedKeysCount}/${totalRooms} KEYS)` },
             { id: 'achievements', label: `SECRETS & AWARDS` },
           ].map((t) => (
             <button

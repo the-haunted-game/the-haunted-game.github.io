@@ -432,6 +432,10 @@ export const SettingsModal: React.FC = () => {
             </div>
           </div>
         )}
+
+        <footer className="mt-5 pt-3 border-t border-[#1b1717] text-center font-cinzel text-[10px] tracking-[0.22em] text-[#5c5652]">
+          © 2026 Deepak Aruldoss. All Rights Reserved.
+        </footer>
       </motion.div>
     </div>
   );

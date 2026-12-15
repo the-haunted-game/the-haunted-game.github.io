@@ -188,6 +188,9 @@ export const EndingScreen: React.FC = () => {
                     RECEPTION • WARD • MIRROR ROOM • NURSERY • OPERATING ROOM • BASEMENT • MORGUE • THE RING • CHAPEL • ARCHIVE • THE CONJURING: MISS ME • FINAL CORRIDOR • THE CURSE
                   </div>
                 </div>
+                <div className="pt-3 border-t border-[#221a1a] text-[10px] tracking-[0.22em] text-[#6a6460]">
+                  © 2026 Deepak Aruldoss. All Rights Reserved.
+                </div>
               </div>
             </motion.div>
           </motion.div>

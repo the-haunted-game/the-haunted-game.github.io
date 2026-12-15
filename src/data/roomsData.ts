@@ -1,7 +1,7 @@
 import { AchievementDef, PuzzleDef, RoomId, RoomMetadata } from '../types/horror';
 
 /**
- * 11 Connected Psychological Horror Rooms along Z axis (z: +6 down to -152).
+ * 13 Connected Psychological Horror Rooms along Z axis (z: +6 down to -184).
  * ZERO visible ghosts or monsters — pure atmosphere, darkness, sound, and environmental terror.
  */
 export const ROOMS_METADATA: Record<RoomId, RoomMetadata> = {
@@ -478,5 +478,5 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'halfway', title: 'INTO THE SILENCE', description: 'Survived the first 5 rooms of St. Jude Asylum.' },
   { id: 'clue_hunter', title: 'INVESTIGATOR', description: 'Discovered 8 or more clues and documents.' },
   { id: 'secret_finder', title: 'FORBIDDEN TRUTH', description: 'Uncovered a hidden secret inside the asylum.' },
-  { id: 'survivor', title: 'NEVER ALONE', description: 'Completed all 10 rooms and unlocked the Final Exit.' },
+  { id: 'survivor', title: 'NEVER ALONE', description: 'Completed all 13 rooms and unlocked the Final Exit.' },
 ];

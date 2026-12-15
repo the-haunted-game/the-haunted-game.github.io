@@ -442,7 +442,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   markPuzzleSolved: (puzzleId) => {
     const def = ROOM_PUZZLES[puzzleId];
     const roomNum = (def?.roomId ?? (parseInt(puzzleId.replace('puzzle_room_', ''), 10) || 1)) as RoomId;
-    const roomKey = getRoomKey(roomNum >= 1 && roomNum <= 11 ? roomNum : 1);
+    const roomKey = getRoomKey(roomNum in ROOMS_METADATA ? roomNum : 1);
     set((s) => {
       const existing = s.puzzleProgress[roomKey];
       return {
