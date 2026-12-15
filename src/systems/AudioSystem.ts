@@ -51,6 +51,12 @@ class AudioSystemImpl {
   private activeTorchDisturbanceStop: (() => void) | null = null;
   private readonly TORCH_DISTURBANCE_URL = './audio/light_blinking.mp3';
 
+  // Dedicated preloaded buffer for Room 01 Polaroid Secret ("YOU ARE NOT ALONE", not-alone.mp3, ~4.1s)
+  private notAloneBuffer: AudioBuffer | null = null;
+  private notAloneLoading: Promise<AudioBuffer | null> | null = null;
+  private activeNotAloneStop: (() => void) | null = null;
+  private readonly NOT_ALONE_URL = './audio/not-alone.mp3';
+
   // Dedicated singleton streaming audio player for Room 06 — Basement (kiravale-horror.mp3, 2:24)
   private room06Audio: HTMLAudioElement | null = null;
   private room06MusicCompleted = false;
@@ -130,6 +136,7 @@ class AudioSystemImpl {
         void this.preloadRoboticJumpscare();
         void this.preloadMissMeScare();
         void this.preloadTorchDisturbance();
+        void this.preloadNotAlonePolaroid();
         this.preloadElevatorAudio();
       }
       if (this.ctx.state === 'suspended') {
@@ -1503,6 +1510,101 @@ class AudioSystemImpl {
     if (this.activeTorchDisturbanceStop) {
       this.activeTorchDisturbanceStop();
       this.activeTorchDisturbanceStop = null;
+    }
+  }
+
+  /** Preload and decode ./audio/not-alone.mp3 for Room 01 Polaroid "YOU ARE NOT ALONE" reveal */
+  public preloadNotAlonePolaroid(): Promise<AudioBuffer | null> {
+    if (this.notAloneBuffer) return Promise.resolve(this.notAloneBuffer);
+    if (this.notAloneLoading) return this.notAloneLoading;
+    if (!this.ctx) return Promise.resolve(null);
+
+    const ctx = this.ctx;
+    this.notAloneLoading = fetch(this.NOT_ALONE_URL)
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status} loading ${this.NOT_ALONE_URL}`);
+        }
+        return res.arrayBuffer();
+      })
+      .then((arr) => ctx.decodeAudioData(arr))
+      .then((decoded) => {
+        this.notAloneBuffer = decoded;
+        this.notAloneLoading = null;
+        return decoded;
+      })
+      .catch((err) => {
+        console.error('[AudioSystem] Failed to load not-alone.mp3:', err);
+        this.notAloneLoading = null;
+        return null;
+      });
+
+    return this.notAloneLoading;
+  }
+
+  /**
+   * Plays ./audio/not-alone.mp3 (~4.1s) once, non-looping, single-instance guarded.
+   * Respects master volume, scare volume, and mute settings; never interferes with other Room 01 audio.
+   */
+  public playNotAlonePolaroid(
+    onEnded?: () => void
+  ): { ok: boolean; durationMs: number; stop: () => void; error?: string } {
+    if (this.muted) {
+      onEnded?.();
+      return { ok: true, durationMs: 4100, stop: () => {} };
+    }
+    if (!this.ctx || this.ctx.state !== 'running' || !this.scareGain) {
+      return { ok: false, durationMs: 0, stop: () => {}, error: 'AudioContext not running' };
+    }
+    if (!this.notAloneBuffer) {
+      void this.preloadNotAlonePolaroid();
+      return { ok: false, durationMs: 0, stop: () => {}, error: 'Loading ./audio/not-alone.mp3...' };
+    }
+    if (this.activeNotAloneStop) {
+      return { ok: false, durationMs: 0, stop: () => {}, error: 'not-alone.mp3 already playing' };
+    }
+
+    try {
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.notAloneBuffer;
+      src.loop = false;
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.95, now);
+
+      src.connect(gain);
+      gain.connect(this.scareGain);
+
+      let endedFired = false;
+      const stopFn = () => {
+        try {
+          src.onended = null;
+          src.stop();
+        } catch {
+          // already stopped
+        }
+        if (this.activeNotAloneStop === stopFn) {
+          this.activeNotAloneStop = null;
+        }
+      };
+      this.activeNotAloneStop = stopFn;
+
+      src.onended = () => {
+        if (this.activeNotAloneStop === stopFn) {
+          this.activeNotAloneStop = null;
+        }
+        if (endedFired) return;
+        endedFired = true;
+        onEnded?.();
+      };
+
+      src.start(now);
+      return { ok: true, durationMs: Math.ceil(this.notAloneBuffer.duration * 1000), stop: stopFn };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error('[AudioSystem] not-alone.mp3 playback failed:', msg);
+      return { ok: false, durationMs: 0, stop: () => {}, error: msg };
     }
   }
 

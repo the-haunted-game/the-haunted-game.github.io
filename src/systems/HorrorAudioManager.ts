@@ -124,6 +124,8 @@ class HorrorAudioManagerImpl {
   private missMeState: 'pending' | 'playing' | 'completed' = 'pending';
   // Synchronous atomic guard for Room 11 Final Exit audio sequence (ghost scream -> piano riff)
   private finalExitSequenceState: 'pending' | 'playing' | 'completed' = 'pending';
+  // Synchronous atomic guard for Room 01 Polaroid "YOU ARE NOT ALONE" audio (not-alone.mp3)
+  private notAlonePolaroidState: 'pending' | 'playing' | 'completed' = 'pending';
 
   /** Attach one-time passive user-gesture listener so Android Chrome / iOS Safari always resume AudioContext */
   public attachUserGestureUnlock(): void {
@@ -151,7 +153,45 @@ class HorrorAudioManagerImpl {
     this.possessedLaughState = 'pending';
     this.missMeState = 'pending';
     this.finalExitSequenceState = 'pending';
+    this.notAlonePolaroidState = 'pending';
     audioSystem.stopFinalExitAudio();
+  }
+
+  /**
+   * Single atomic one-time playback controller for Room 01 Polaroid "YOU ARE NOT ALONE" reveal.
+   * Event ID: room_01_not_alone_polaroid_audio (plays ./audio/not-alone.mp3 once on text reveal).
+   */
+  public triggerRoom01NotAlonePolaroidAudio(source: string): boolean {
+    const eventId = 'room_01_not_alone_polaroid_audio';
+    const state = useGameStore.getState();
+
+    const persisted = state.getScareEventState(eventId);
+    if (persisted === 'completed' || persisted === 'executing') {
+      this.notAlonePolaroidState = 'completed';
+    }
+
+    if (this.notAlonePolaroidState !== 'pending') {
+      return false;
+    }
+
+    // Synchronous lock BEFORE calling audio playback
+    this.notAlonePolaroidState = 'playing';
+    state.setScareEventState(eventId, 'executing', true);
+
+    const res = audioSystem.playNotAlonePolaroid(() => {
+      this.notAlonePolaroidState = 'completed';
+      useGameStore.getState().setScareEventState(eventId, 'completed', true);
+    });
+
+    if (!res.ok) {
+      // If AudioContext wasn't unlocked or buffer wasn't decoded yet, mark completed cleanly without retry loop
+      this.notAlonePolaroidState = 'completed';
+      state.setScareEventState(eventId, 'completed', true);
+      console.warn(`[HORROR] ${eventId} | FAILED (${res.error ?? 'unknown'}) | source=${source}`);
+      return false;
+    }
+
+    return true;
   }
 
   public stopFinalExitAudio(): void {

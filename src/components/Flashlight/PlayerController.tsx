@@ -105,11 +105,13 @@ export const PlayerController: React.FC = () => {
       audioSystem.playHeartbeat(0.32);
       state.openDocument(obj.document);
       if (obj.onSpecialTrigger === 'haunted_photo') {
+        void audioSystem.preloadNotAlonePolaroid();
         setTimeout(() => {
           const cur = useGameStore.getState();
-          if (cur.inspectedDocument?.id === 'r1_haunted_photo') {
+          if (cur.inspectedDocument?.id === 'r1_haunted_photo' && !cur.inspectedDocument.hauntedRevealed) {
             cur.revealHauntedPhoto();
-            audioSystem.playAudioScareImpact('ear_whisper');
+            // Trigger ./audio/not-alone.mp3 at the exact moment "YOU ARE NOT ALONE" first becomes visible (one-time)
+            horrorAudioManager.triggerRoom01NotAlonePolaroidAudio('polaroid_text_reveal');
             cur.showSubtitle('The writing on the photograph just appeared...', undefined, 4200);
           }
         }, 2600);
