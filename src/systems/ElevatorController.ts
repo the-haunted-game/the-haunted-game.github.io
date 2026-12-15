@@ -48,13 +48,9 @@ class ElevatorControllerImpl {
   private lastPerfMs = 0;
   private sessionExecuted = false;
 
-  // One-shot audio cue flags within the single descent
-  private creak1Played = false;
-  private creak2Played = false;
-  private creak3Played = false;
+  // One-shot sequence transition flags within the single descent
   private impactPlayed = false;
-  private stopPlayed = false;
-  private openDoorSoundPlayed = false;
+  private doorsOpened = false;
 
   // Entry interpolation start position
   private entryStartX = 0;
@@ -70,12 +66,8 @@ class ElevatorControllerImpl {
   }
 
   private resetCueFlags(): void {
-    this.creak1Played = false;
-    this.creak2Played = false;
-    this.creak3Played = false;
     this.impactPlayed = false;
-    this.stopPlayed = false;
-    this.openDoorSoundPlayed = false;
+    this.doorsOpened = false;
   }
 
   public isCompleted(): boolean {
@@ -118,8 +110,7 @@ class ElevatorControllerImpl {
     // Ensure Room 12 exit door is marked open (advances Room 12 objective to ROOM_COMPLETED)
     state.setDoorOpen('door_room_10', true);
 
-    // Start deep mechanical motor + shaft rumble + closing steel doors
-    audioSystem.playElevatorDoorsSlide();
+    // Start the supplied ./audio/elevator-sound.mp3 as doors close & descent begins
     audioSystem.startElevatorDescentAudio();
 
     state.showSubtitle('The old hospital elevator doors sealed shut... descending below ground.', undefined, 3800);
@@ -133,6 +124,11 @@ class ElevatorControllerImpl {
   /** Advances descent timeline smoothly inside useFrame (pauses cleanly when game is paused) */
   public updateFrame(nowPerfMs: number): ElevatorVisualFrame {
     const state = useGameStore.getState();
+
+    // Preload ./audio/elevator-sound.mp3 when approaching Room 12
+    if (state.currentLevel >= 11) {
+      audioSystem.preloadElevatorAudio();
+    }
 
     // If not active, check whether descent was already completed
     if (!this.active) {
@@ -151,10 +147,12 @@ class ElevatorControllerImpl {
       };
     }
 
-    // Pause cleanly if game is paused
+    // Pause/resume supplied elevator-sound.mp3 cleanly when game is paused
     if (state.phase !== 'playing') {
+      audioSystem.setElevatorAudioPaused(true);
       this.lastPerfMs = nowPerfMs;
     } else {
+      audioSystem.setElevatorAudioPaused(false);
       const dt = Math.min(Math.max(0, (nowPerfMs - this.lastPerfMs) / 1000), 0.08);
       this.lastPerfMs = nowPerfMs;
       this.elapsedSec += dt;
@@ -176,31 +174,30 @@ class ElevatorControllerImpl {
       playerRuntime.position.z = ELEVATOR_CABIN_CENTER[2];
     }
 
-    // Synchronized one-shot mechanical audio events
-    if (t >= 4.4 && !this.creak1Played) {
-      this.creak1Played = true;
-      audioSystem.playElevatorCreak();
+    // Synchronize supplied ./audio/elevator-sound.mp3 volume naturally with descent phases & arrival fade-out
+    let audioLevel = 0;
+    if (t < 1.8) {
+      audioLevel = 0.2 + (t / 1.8) * 0.5;
+    } else if (t < 7.0) {
+      audioLevel = 0.7 + ((t - 1.8) / 5.2) * 0.14;
+    } else if (t < 10.6) {
+      audioLevel = 0.84 + ((t - 7.0) / 3.6) * 0.16;
+    } else if (t < DOORS_OPEN_START_SEC) {
+      // Smooth arrival fade-out (10.6s -> 12.35s) — never waits for full 35s audio to finish
+      const fadeProgress = (t - 10.6) / (DOORS_OPEN_START_SEC - 10.6);
+      audioLevel = Math.max(0, 1.0 * (1 - fadeProgress));
+    } else {
+      audioLevel = 0;
     }
-    if (t >= 6.4 && !this.creak2Played) {
-      this.creak2Played = true;
-      audioSystem.playElevatorCreak();
-    }
-    if (t >= 8.2 && !this.creak3Played) {
-      this.creak3Played = true;
-      audioSystem.playElevatorCreak();
-    }
+    audioSystem.setElevatorDescentVolume(audioLevel);
+
     if (t >= 9.7 && !this.impactPlayed) {
       this.impactPlayed = true;
-      audioSystem.playElevatorImpact();
-    }
-    if (t >= 11.6 && !this.stopPlayed) {
-      this.stopPlayed = true;
       audioSystem.playMetalImpact(undefined, 'env');
     }
-    if (t >= DOORS_OPEN_START_SEC && !this.openDoorSoundPlayed) {
-      this.openDoorSoundPlayed = true;
+    if (t >= DOORS_OPEN_START_SEC && !this.doorsOpened) {
+      this.doorsOpened = true;
       audioSystem.stopElevatorDescentAudio();
-      audioSystem.playElevatorDoorsSlide();
       // Transition current room to Room 13 as the doors reveal THE CURSE
       if (state.currentLevel !== 13) {
         state.setCurrentLevel(13);

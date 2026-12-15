@@ -143,7 +143,7 @@ export const PlayerController: React.FC = () => {
         }
         // Already descended earlier in this playthrough — keep elevator walkthrough open
         state.setDoorOpen(obj.doorId, true);
-        audioSystem.playElevatorDoorsSlide();
+        audioSystem.playDoorCreak(obj.position);
         return;
       }
 
