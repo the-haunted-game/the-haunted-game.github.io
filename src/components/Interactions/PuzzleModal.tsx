@@ -28,10 +28,12 @@ export const PuzzleModal: React.FC = () => {
       ('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth <= 900));
 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [shakeCount, setShakeCount] = useState(0);
 
   // Clear transient error message & ensure Room 01 drawer laugh MP3 is preloaded
   useEffect(() => {
     setErrorMsg(null);
+    setShakeCount(0);
     if (activePuzzleId === 'puzzle_room_01') {
       void audioSystem.preloadFemaleLaugh();
     }
@@ -97,6 +99,7 @@ export const PuzzleModal: React.FC = () => {
         console.info('[HORROR AUDIO] Playback: BLOCKED (source=keypad_ok_incorrect)');
       }
       audioSystem.playMetalImpact();
+      setShakeCount((c) => c + 1);
       updateRoomPuzzleProgress(roomKey, {
         selectedValues: [],
         codeInput: '',
@@ -114,6 +117,7 @@ export const PuzzleModal: React.FC = () => {
   const handleDigit = (d: string) => {
     setErrorMsg(null);
     if (codeInput.length >= expectedLen) return;
+    audioSystem.playFlashlightClick();
     const next = codeInput + d;
     updateRoomPuzzleProgress(roomKey, { codeInput: next });
     // Require explicit OK button press to validate code (never auto-trigger on final digit!)
@@ -122,6 +126,7 @@ export const PuzzleModal: React.FC = () => {
   const handleSequencePick = (opt: string) => {
     setErrorMsg(null);
     if (sequence.includes(opt)) return;
+    audioSystem.playFlashlightClick();
     const next = [...sequence, opt];
     updateRoomPuzzleProgress(roomKey, { selectedValues: next });
     if (next.length === expectedLen) {
@@ -135,10 +140,18 @@ export const PuzzleModal: React.FC = () => {
       onClick={handleCloseAndResume}
     >
       <motion.div
-        initial={{ scale: 0.94, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
+        key={`${activePuzzleId}-${shakeCount}`}
+        initial={{ scale: shakeCount > 0 ? 1 : 0.94, opacity: shakeCount > 0 ? 1 : 0 }}
+        animate={
+          shakeCount > 0
+            ? { x: [0, -7, 7, -4, 4, 0], scale: 1, opacity: 1 }
+            : { x: 0, scale: 1, opacity: 1 }
+        }
+        transition={{ duration: shakeCount > 0 ? 0.28 : 0.18 }}
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-md bg-[#0b0a0a] border border-[#3a1c1c] p-6 sm:p-7 shadow-[0_0_70px_rgba(0,0,0,0.95)]"
+        className={`relative w-full max-w-md bg-[#0b0a0a] border p-6 sm:p-7 shadow-[0_0_70px_rgba(0,0,0,0.95)] transition-colors ${
+          errorMsg ? 'border-[#a02020]' : 'border-[#3a1c1c]'
+        }`}
       >
         <button
           onClick={handleCloseAndResume}
@@ -163,16 +176,33 @@ export const PuzzleModal: React.FC = () => {
         {/* CODE KEYPAD PUZZLE */}
         {puzzle.type === 'code' && (
           <div>
-            <div className="mb-4 py-3 bg-[#050505] border border-[#2a2222] text-center font-cinzel text-2xl tracking-[0.55em] text-[#d4af37]">
-              {codeInput.padEnd(expectedLen, '_')}
+            <div className="mb-4 py-3 px-4 bg-[#050505] border border-[#2a2222] flex items-center justify-between">
+              <span className="font-cinzel text-[10px] tracking-[0.22em] text-[#7a746c] uppercase">
+                DIGITS {codeInput.length}/{expectedLen}
+              </span>
+              <span className="font-cinzel text-2xl tracking-[0.55em] text-[#d4af37] tabular-nums">
+                {codeInput.padEnd(expectedLen, '_')}
+              </span>
+              <div className="flex items-center gap-1">
+                {Array.from({ length: expectedLen }).map((_, i) => (
+                  <span
+                    key={i}
+                    className={`w-2 h-2 rounded-full transition-colors ${
+                      i < codeInput.length ? 'bg-[#d4af37] shadow-[0_0_6px_#d4af37]' : 'bg-[#2a2424]'
+                    }`}
+                  />
+                ))}
+              </div>
             </div>
             <div className="grid grid-cols-3 gap-2">
               {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'CLR', '0', 'OK'].map((btn) => (
-                <button
+                <motion.button
                   key={btn}
                   type="button"
+                  whileTap={{ scale: 0.94 }}
                   onClick={() => {
                     if (btn === 'CLR') {
+                      audioSystem.playFlashlightClick();
                       resetRoomPuzzleSelection(roomKey);
                       setErrorMsg(null);
                     } else if (btn === 'OK') {
@@ -181,10 +211,14 @@ export const PuzzleModal: React.FC = () => {
                       handleDigit(btn);
                     }
                   }}
-                  className="py-3 bg-[#141111] hover:bg-[#2a1010] border border-[#2d2424] font-cinzel text-sm text-[#e0d8d0] cursor-pointer active:scale-95 transition-transform"
+                  className={`py-3 border font-cinzel text-sm cursor-pointer transition-colors ${
+                    btn === 'OK'
+                      ? 'bg-[#2a0c0c] hover:bg-[#4a1212] border-[#6b1f1f] text-[#f2d8b8]'
+                      : 'bg-[#141111] hover:bg-[#2a1010] border-[#2d2424] text-[#e0d8d0]'
+                  }`}
                 >
                   {btn}
-                </button>
+                </motion.button>
               ))}
             </div>
           </div>
@@ -194,21 +228,36 @@ export const PuzzleModal: React.FC = () => {
         {puzzle.type === 'sequence' && validOptions.length > 0 && (
           <div>
             <div className="flex items-center justify-between mb-3 px-3 py-2 bg-[#050505] border border-[#262020] min-h-[38px]">
-              <span className="font-cinzel text-xs tracking-[0.18em] text-[#d4af37]">
-                {sequence.length > 0 ? sequence.join('  →  ') : 'SELECT IN ORDER...'}
+              <span className="font-cinzel text-xs tracking-[0.16em] text-[#d4af37]">
+                {sequence.length > 0 ? sequence.join('  →  ') : `SELECT ${expectedLen} IN ORDER...`}
               </span>
-              {sequence.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => resetRoomPuzzleSelection(roomKey)}
-                  className="text-[#888] hover:text-white cursor-pointer"
-                  title="Reset"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                </button>
-              )}
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1">
+                  {Array.from({ length: expectedLen }).map((_, i) => (
+                    <span
+                      key={i}
+                      className={`w-2 h-2 rounded-full transition-colors ${
+                        i < sequence.length ? 'bg-[#cc2222] shadow-[0_0_6px_#cc2222]' : 'bg-[#2a2424]'
+                      }`}
+                    />
+                  ))}
+                </div>
+                {sequence.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      audioSystem.playFlashlightClick();
+                      resetRoomPuzzleSelection(roomKey);
+                    }}
+                    className="text-[#888] hover:text-white cursor-pointer"
+                    title="Reset"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
-            <div className={`grid gap-2.5 ${validOptions.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+            <div className="grid grid-cols-2 gap-2.5">
               {validOptions.map((opt) => {
                 const idx = sequence.indexOf(opt);
                 const wireColor = opt.startsWith('RED-')
@@ -221,14 +270,15 @@ export const PuzzleModal: React.FC = () => {
                         ? '#22c55e'
                         : null;
                 return (
-                  <button
+                  <motion.button
                     key={opt}
                     type="button"
+                    whileTap={{ scale: 0.96 }}
                     onClick={() => handleSequencePick(opt)}
-                    className={`py-3 px-3 border font-cinzel text-xs tracking-[0.18em] uppercase transition-colors cursor-pointer inline-flex items-center justify-center gap-2 ${
+                    className={`py-3 px-3 border font-cinzel text-xs tracking-[0.18em] uppercase transition-all cursor-pointer inline-flex items-center justify-center gap-2 ${
                       idx >= 0
-                        ? 'bg-[#650000] border-[#cc2222] text-white'
-                        : 'bg-[#141212] hover:bg-[#241212] border-[#2e2626] text-[#d0c8c0]'
+                        ? 'bg-[#650000] border-[#cc2222] text-white shadow-[0_0_14px_rgba(160,0,0,0.45)]'
+                        : 'bg-[#141212] hover:bg-[#241212] hover:border-[#4a2626] border-[#2e2626] text-[#d0c8c0]'
                     }`}
                   >
                     {wireColor && (
@@ -241,7 +291,7 @@ export const PuzzleModal: React.FC = () => {
                       {idx >= 0 ? `${idx + 1}. ` : ''}
                       {opt}
                     </span>
-                  </button>
+                  </motion.button>
                 );
               })}
             </div>
@@ -252,15 +302,19 @@ export const PuzzleModal: React.FC = () => {
         {puzzle.type === 'choice' && validOptions.length > 0 && (
           <div className="flex flex-col gap-2.5">
             {validOptions.map((opt) => (
-              <button
+              <motion.button
                 key={opt}
                 type="button"
-                onClick={() => verifyAnswer(opt, [opt])}
-                className="py-3 px-4 bg-[#141212] hover:bg-[#2a1010] border border-[#2e2626] font-cinzel text-xs tracking-[0.2em] text-[#e0d8d0] uppercase text-left flex items-center justify-between cursor-pointer"
+                whileTap={{ scale: 0.97 }}
+                onClick={() => {
+                  audioSystem.playFlashlightClick();
+                  verifyAnswer(opt, [opt]);
+                }}
+                className="py-3 px-4 bg-[#141212] hover:bg-[#2a1010] hover:border-[#5a2424] border border-[#2e2626] font-cinzel text-xs tracking-[0.2em] text-[#e0d8d0] uppercase text-left flex items-center justify-between cursor-pointer transition-colors"
               >
                 <span>{opt}</span>
-                <KeyRound className="w-3.5 h-3.5 text-[#888]" />
-              </button>
+                <KeyRound className="w-3.5 h-3.5 text-[#a89060]" />
+              </motion.button>
             ))}
           </div>
         )}
