@@ -20,11 +20,12 @@ class HorrorDirectorImpl {
     const room06Done =
       s.completedStages.includes(6) || s.roomObjectives[6] === 'ROOM_COMPLETED';
     const inRoom06 = s.currentLevel === 6;
-    const active = s.phase === 'playing' && !s.stageTransition;
+    // Keep playing during Room 06 -> Room 07 door opening & transition banner so fade-out runs smoothly
+    const active = s.phase === 'playing';
     audioSystem.syncRoom06Music(inRoom06, active, room06Done, () => {
       const cur = useGameStore.getState();
       const done = cur.completedStages.includes(6) || cur.roomObjectives[6] === 'ROOM_COMPLETED';
-      return !done && cur.currentLevel === 6 && cur.phase === 'playing' && !cur.stageTransition;
+      return !done && cur.currentLevel === 6 && cur.phase === 'playing';
     });
   }
 
@@ -89,8 +90,10 @@ class HorrorDirectorImpl {
                 ? 2
                 : 1;
       if (state.musicIntensity !== targetMusicLvl) {
+        const wasRoom06Duck = state.musicIntensity === 5 && state.currentLevel === 7;
         state.setMusicIntensity(targetMusicLvl);
-        audioSystem.setMusicIntensity(targetMusicLvl);
+        // Smooth 5.5s crossfade-in of Room 07 ambience while Room 06 kiravale-horror.mp3 fades out
+        audioSystem.setMusicIntensity(targetMusicLvl, wasRoom06Duck ? 1.85 : 0.5);
       }
     }
 

@@ -43,6 +43,8 @@ class AudioSystemImpl {
   // Dedicated singleton streaming audio player for Room 06 — Basement (kiravale-horror.mp3, 2:24)
   private room06Audio: HTMLAudioElement | null = null;
   private room06MusicCompleted = false;
+  private room06FadeRaf: number | null = null;
+  private room06FadingOut = false;
   private readonly ROOM_06_MUSIC_URL = './audio/kiravale-horror.mp3';
 
   private ambientNodes: AudioNode[] = [];
@@ -195,7 +197,7 @@ class AudioSystemImpl {
   }
 
   private applyVolumes() {
-    if (this.room06Audio) {
+    if (this.room06Audio && !this.room06FadingOut) {
       this.room06Audio.volume = this.muted ? 0 : Math.max(0, Math.min(1, this.masterVol * this.musicVol));
       this.room06Audio.muted = this.muted;
     }
@@ -205,6 +207,50 @@ class AudioSystemImpl {
     this.musicGain.gain.setTargetAtTime(this.musicVol, now, 0.12);
     this.envGain.gain.setTargetAtTime(this.envVol, now, 0.08);
     this.scareGain.gain.setTargetAtTime(this.scareVol, now, 0.05);
+  }
+
+  private cancelRoom06Fade(): void {
+    if (this.room06FadeRaf !== null) {
+      cancelAnimationFrame(this.room06FadeRaf);
+      this.room06FadeRaf = null;
+    }
+    this.room06FadingOut = false;
+  }
+
+  /** Smoothly fades out Room 06 music over 6.5s when physically crossing into Room 07 */
+  private startRoom06FadeOut(durationMs = 6500, markCompletedAfter = true): void {
+    if (!this.room06Audio || this.room06Audio.paused) {
+      if (markCompletedAfter) this.room06MusicCompleted = true;
+      return;
+    }
+    if (this.room06FadingOut) return;
+
+    this.room06FadingOut = true;
+    const el = this.room06Audio;
+    const startVol = el.volume;
+    const startAt = performance.now();
+
+    const step = (now: number) => {
+      if (!this.room06Audio || !this.room06FadingOut) return;
+      const t = Math.min(1, (now - startAt) / durationMs);
+      // Smooth ease-out curve for natural, click-free fade
+      const eased = 1 - Math.pow(1 - t, 2);
+      el.volume = Math.max(0, startVol * (1 - eased));
+
+      if (t < 1) {
+        this.room06FadeRaf = requestAnimationFrame(step);
+      } else {
+        this.room06FadeRaf = null;
+        this.room06FadingOut = false;
+        el.pause();
+        el.currentTime = 0;
+        if (markCompletedAfter) {
+          this.room06MusicCompleted = true;
+        }
+      }
+    };
+
+    this.room06FadeRaf = requestAnimationFrame(step);
   }
 
   private getOrCreateRoom06Audio(onNaturalEnd: () => void): HTMLAudioElement {
@@ -225,7 +271,10 @@ class AudioSystemImpl {
 
   /**
    * Synchronizes Room 06 Basement continuous horror music (kiravale-horror.mp3, 2:24)
-   * with game phase, current room, and existing Room 06 completion state.
+   * with actual physical room transition state (NOT merely opening the door!).
+   * - Opening the Room 07 door while still in Room 06 keeps music playing smoothly.
+   * - Physically crossing into Room 07 triggers a smooth 6.5s fade-out, then stops & locks completion.
+   * - Returning to an incomplete Room 06 resumes from the saved playback position.
    */
   public syncRoom06Music(
     inRoom06: boolean,
@@ -233,35 +282,42 @@ class AudioSystemImpl {
     room06Completed: boolean,
     onCheckReplay: () => boolean
   ): void {
-    // Immediate stop & permanent session lock the moment Room 06 is completed
-    if (room06Completed) {
-      this.room06MusicCompleted = true;
-      if (this.room06Audio) {
+    // Pause immediately when game is paused (preserving exact currentTime)
+    if (!gameplayActive) {
+      if (this.room06Audio && !this.room06Audio.paused) {
         this.room06Audio.pause();
-        this.room06Audio.currentTime = 0;
       }
       return;
     }
 
+    // Player has physically left Room 06
+    if (!inRoom06) {
+      if (room06Completed) {
+        // Smooth 6.5s fade-out as player transitions into Room 07, then stop & mark completed
+        if (!this.room06MusicCompleted) {
+          this.startRoom06FadeOut(6500, true);
+        }
+      } else {
+        // Left Room 06 before completing it (e.g. stepped back to Room 05): pause & keep position
+        this.cancelRoom06Fade();
+        if (this.room06Audio && !this.room06Audio.paused) {
+          this.room06Audio.pause();
+        }
+      }
+      return;
+    }
+
+    // Player is physically inside Room 06:
+    // If Room 06 was already completed & faded out on a previous visit, never restart!
     if (this.room06MusicCompleted) {
-      if (this.room06Audio && !this.room06Audio.paused) {
-        this.room06Audio.pause();
-        this.room06Audio.currentTime = 0;
-      }
       return;
     }
 
-    // Pause cleanly when paused or outside Room 06 (preserves currentTime for resume)
-    if (!inRoom06 || !gameplayActive) {
-      if (this.room06Audio && !this.room06Audio.paused) {
-        this.room06Audio.pause();
-      }
-      return;
-    }
+    // Cancel any fade if player stepped back into incomplete Room 06
+    this.cancelRoom06Fade();
 
-    // Active gameplay inside incomplete Room 06 -> start or resume single instance
     const el = this.getOrCreateRoom06Audio(() => {
-      if (this.room06MusicCompleted) return;
+      if (this.room06MusicCompleted || this.room06FadingOut) return;
       if (onCheckReplay()) {
         el.currentTime = 0;
         el.play().catch((err) => {
@@ -282,6 +338,7 @@ class AudioSystemImpl {
 
   /** Resets Room 06 music state when starting a completely new game */
   public resetRoom06Music(): void {
+    this.cancelRoom06Fade();
     this.room06MusicCompleted = false;
     if (this.room06Audio) {
       this.room06Audio.pause();
@@ -381,7 +438,7 @@ class AudioSystemImpl {
   }
 
   /** Smoothly crossfades music layers according to Dynamic Music Intensity Level 1–5 */
-  public setMusicIntensity(level: MusicIntensityLevel) {
+  public setMusicIntensity(level: MusicIntensityLevel, timeConstant = 0.5) {
     if (!this.ctx || !this.droneGain || !this.tensionGain) return;
     const now = this.ctx.currentTime;
     const droneLevels: Record<MusicIntensityLevel, number> = {
@@ -389,7 +446,7 @@ class AudioSystemImpl {
       2: 0.2,
       3: 0.24,
       4: 0.3,
-      5: 0.02, // Strategic silence drop during Level 5 scare!
+      5: 0.02, // Strategic silence drop during Level 5 scare or Room 06 track
     };
     const tensionLevels: Record<MusicIntensityLevel, number> = {
       1: 0.005,
@@ -398,8 +455,8 @@ class AudioSystemImpl {
       4: 0.13,
       5: 0.002,
     };
-    this.droneGain.gain.setTargetAtTime(droneLevels[level], now, 0.5);
-    this.tensionGain.gain.setTargetAtTime(tensionLevels[level], now, 0.5);
+    this.droneGain.gain.setTargetAtTime(droneLevels[level], now, timeConstant);
+    this.tensionGain.gain.setTargetAtTime(tensionLevels[level], now, timeConstant);
   }
 
   public stopAmbient() {
