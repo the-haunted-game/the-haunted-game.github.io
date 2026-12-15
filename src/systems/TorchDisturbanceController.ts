@@ -7,13 +7,14 @@ const IS_DEV = Boolean((import.meta as unknown as { env?: { DEV?: boolean } }).e
 
 /**
  * Selected rooms affected by supernatural energy disturbing the player's flashlight.
- * Strictly limited to Rooms 03, 06, 09, and 10.
+ * Strictly limited to Rooms 01, 03, 07, 09, and 11.
  */
 const TORCH_DISTURBANCE_EVENT_IDS: Partial<Record<RoomId, string>> = {
+  1: 'torch_disturbance_room_01',
   3: 'torch_disturbance_room_03',
-  6: 'torch_disturbance_room_06',
+  7: 'torch_disturbance_room_07',
   9: 'torch_disturbance_room_09',
-  10: 'torch_disturbance_room_10',
+  11: 'torch_disturbance_room_11',
 };
 
 /**
@@ -46,14 +47,16 @@ const FLICKER_KEYFRAMES: ReadonlyArray<readonly [number, number]> = [
 ];
 
 const DEFAULT_DURATION_MS = 2736;
-const MIN_DELAY_MS = 14_000;
-const MAX_DELAY_MS = 34_000;
+const MIN_DELAY_MS = 5_000;
+const MAX_DELAY_MS = 19_500;
+const HARD_DEADLINE_MS = 19_800;
 
 /**
  * Centralized Supernatural Torch Disturbance Controller:
- * - Active ONLY in Rooms 03, 06, 09, and 10.
- * - Schedules an independent, unpredictable active-gameplay delay per selected room.
- * - Cancels pending triggers immediately on room exit or game reset.
+ * - Active ONLY in Rooms 01, 03, 07, 09, and 11.
+ * - Schedules an independent, randomized active-gameplay delay between 5 and 20 seconds per selected room.
+ * - Guarantees firing within 20 seconds of active gameplay.
+ * - Pauses countdown during pause/modals/transitions; cancels pending triggers on room exit.
  * - Enforces strict one-time execution per selected room per playthrough (persisted via scareEventStates).
  * - Synchronizes ./audio/light_blinking.mp3 with the exact flashlight flicker envelope on the same frame.
  */
@@ -62,6 +65,7 @@ class TorchDisturbanceControllerImpl {
   private lastTickAt = 0;
   private roomActiveElapsedMs = 0;
   private pendingDelayMs: number | null = null;
+  private lastRolledDelayMs: number | null = null;
 
   // Active disturbance playback state (zero React state churn during flicker)
   private activeEventId: string | null = null;
@@ -79,15 +83,19 @@ class TorchDisturbanceControllerImpl {
     this.lastTickAt = 0;
     this.roomActiveElapsedMs = 0;
     this.pendingDelayMs = null;
+    this.lastRolledDelayMs = null;
     this.sessionExecuted.clear();
   }
 
   private rollUnpredictableDelayMs(): number {
-    // Combine two uniform samples + jitter for varied, non-uniform timing across rooms
-    const r = (Math.random() + Math.random()) * 0.5;
-    const jitter = (Math.random() - 0.5) * 4_500;
-    const raw = MIN_DELAY_MS + r * (MAX_DELAY_MS - MIN_DELAY_MS) + jitter;
-    return Math.round(Math.max(MIN_DELAY_MS, Math.min(MAX_DELAY_MS + 3_000, raw)));
+    // Roll a genuinely varied random delay strictly within [5s, 19.5s] so it always fires within 20s
+    let rolled = Math.round(MIN_DELAY_MS + Math.random() * (MAX_DELAY_MS - MIN_DELAY_MS));
+    // Avoid repeating a nearly identical delay as the previous room
+    if (this.lastRolledDelayMs !== null && Math.abs(rolled - this.lastRolledDelayMs) < 1_800) {
+      rolled = Math.round(MIN_DELAY_MS + Math.random() * (MAX_DELAY_MS - MIN_DELAY_MS));
+    }
+    this.lastRolledDelayMs = rolled;
+    return rolled;
   }
 
   private cancelActiveDisturbance(): void {
@@ -190,16 +198,21 @@ class TorchDisturbanceControllerImpl {
       return;
     }
 
-    // Wait until flashlight is on and no other room scare audio is actively playing
-    // (Note: Room 06 continuous kiravale-horror.mp3 is independent of horrorAudioManager.isBusy())
-    if (!state.flashlightOn || horrorAudioManager.isBusy() || this.activeEventId !== null) {
+    // Wait if flashlight is off or another disturbance is already running.
+    // Yield briefly to primary scare audio, but NEVER exceed the 20-second active gameplay guarantee
+    // (torch audio plays on its own envGain bus and never interrupts scare audio or background music).
+    const hitHardDeadline = this.roomActiveElapsedMs >= HARD_DEADLINE_MS;
+    if (!state.flashlightOn || this.activeEventId !== null) {
+      return;
+    }
+    if (!hitHardDeadline && horrorAudioManager.isBusy()) {
       return;
     }
 
     const started = this.triggerDisturbance(currentRoom, eventId);
     if (!started) {
-      // Retry shortly if audio buffer was still decoding or AudioContext was suspended
-      this.pendingDelayMs = this.roomActiveElapsedMs + 2_000;
+      // Retry quickly if audio buffer was still decoding or AudioContext was suspended
+      this.pendingDelayMs = Math.min(HARD_DEADLINE_MS, this.roomActiveElapsedMs + 300);
     }
   }
 
