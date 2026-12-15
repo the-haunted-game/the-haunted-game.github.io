@@ -248,18 +248,24 @@ class HorrorAudioManagerImpl {
       switch (eventId) {
         // ==================== ROOM 01 — RECEPTION ====================
         case 'ROOM_01_TELEPHONE_RING': {
-          const ringSec = (durationMs ?? 1850) / 1000;
-          eventDurationMs = ringSec * 1000 + 250;
-          const stopRing = audioSystem.playTelephoneRing(position, ringSec, 'scare', () => {
+          // Room 01 automatic telephone scare now plays ./audio/possessed-laugh.mp3 once
+          const telLaughRes = audioSystem.playFemaleCreepyLaugh(position, () => {
             useGameStore.getState().updateEnvState({ telephoneRinging: false });
             if (this.currentEvent === 'ROOM_01_TELEPHONE_RING') {
               this.stopCurrent();
             }
             onEnded?.();
           });
+          if (!telLaughRes.ok) {
+            this.currentEvent = null;
+            this.playbackStatus = 'error';
+            this.lastError = telLaughRes.error ?? 'Failed to play ./audio/possessed-laugh.mp3';
+            return { ok: false, error: this.lastError };
+          }
+          eventDurationMs = telLaughRes.durationMs + 400;
           useGameStore.getState().updateEnvState({ telephoneRinging: true });
           this.activeStopHandle = () => {
-            stopRing();
+            telLaughRes.stop();
             useGameStore.getState().updateEnvState({ telephoneRinging: false });
           };
           break;
@@ -398,11 +404,19 @@ class HorrorAudioManagerImpl {
           audioSystem.playMetalImpact(position, 'scare');
           eventDurationMs = 1500;
           break;
-        case 'ROOM_05_OPERATING_LIGHT':
-          audioSystem.playFlashlightClick();
-          audioSystem.playHospitalMachinery(position);
-          eventDurationMs = 2400;
+        case 'ROOM_05_OPERATING_LIGHT': {
+          // Uses the previous Room 01 rotary telephone ringing audio synchronized with Room 05's lamp surge
+          const ringSec = (durationMs ?? 1850) / 1000;
+          eventDurationMs = ringSec * 1000 + 250;
+          const stopRing = audioSystem.playTelephoneRing(position, ringSec, 'scare', () => {
+            if (this.currentEvent === 'ROOM_05_OPERATING_LIGHT') {
+              this.stopCurrent();
+            }
+            onEnded?.();
+          });
+          this.activeStopHandle = stopRing;
           break;
+        }
         case 'ROOM_05_HEART_MONITOR':
           audioSystem.playMonitorAlarm(position);
           audioSystem.playHeartbeat(0.45);
