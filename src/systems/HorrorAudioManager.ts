@@ -122,6 +122,8 @@ class HorrorAudioManagerImpl {
   private possessedLaughState: 'pending' | 'playing' | 'completed' = 'pending';
   // Synchronous atomic guard for Room 10 MISS ME wall discovery scare (freesound_community.mp3)
   private missMeState: 'pending' | 'playing' | 'completed' = 'pending';
+  // Synchronous atomic guard for Room 11 Final Exit audio sequence (ghost scream -> piano riff)
+  private finalExitSequenceState: 'pending' | 'playing' | 'completed' = 'pending';
 
   /** Attach one-time passive user-gesture listener so Android Chrome / iOS Safari always resume AudioContext */
   public attachUserGestureUnlock(): void {
@@ -148,6 +150,63 @@ class HorrorAudioManagerImpl {
   public resetSessionLocks(): void {
     this.possessedLaughState = 'pending';
     this.missMeState = 'pending';
+    this.finalExitSequenceState = 'pending';
+    audioSystem.stopFinalExitAudio();
+  }
+
+  public stopFinalExitAudio(): void {
+    audioSystem.stopFinalExitAudio();
+  }
+
+  /**
+   * Single atomic one-time controller for the Room 11 Final Exit audio sequence.
+   * Event ID: final_room_11_exit_audio_sequence
+   * Sequence: ghost_screams_sound.mp3 (~7s) -> (onended, 0 delay) -> piano-riff-sound.mp3 (~1:41)
+   */
+  public triggerFinalRoom11ExitSequence(source: string): boolean {
+    const eventId = 'final_room_11_exit_audio_sequence';
+    const state = useGameStore.getState();
+
+    const persisted = state.getScareEventState(eventId);
+    if (persisted === 'completed' || persisted === 'executing') {
+      this.finalExitSequenceState = 'completed';
+    }
+
+    if (this.finalExitSequenceState !== 'pending') {
+      console.info(`[HORROR] ${eventId} | BLOCKED (${this.finalExitSequenceState}) | source=${source}`);
+      return false;
+    }
+
+    if (state.settings.muted) {
+      this.finalExitSequenceState = 'completed';
+      state.setScareEventState(eventId, 'completed', true);
+      return false;
+    }
+
+    // Synchronous atomic guard BEFORE starting playback
+    this.finalExitSequenceState = 'playing';
+    state.setScareEventState(eventId, 'executing', true);
+
+    // Silence all room ambience & other active cues so nothing interrupts the ending sequence
+    this.stopCurrent();
+    audioSystem.stopAmbient();
+
+    console.info(`[HORROR] ${eventId} | STARTED (ghost_screams -> piano_riff) | source=${source}`);
+
+    audioSystem.playFinalExitAudioSequence(
+      () => {
+        this.finalExitSequenceState = 'completed';
+        useGameStore.getState().setScareEventState(eventId, 'completed', true);
+        console.info(`[HORROR] ${eventId} | COMPLETED | source=${source}`);
+      },
+      (errMsg) => {
+        this.finalExitSequenceState = 'completed';
+        useGameStore.getState().setScareEventState(eventId, 'completed', true);
+        console.error(`[HORROR] ${eventId} | ERROR: ${errMsg}`);
+      }
+    );
+
+    return true;
   }
 
   /**

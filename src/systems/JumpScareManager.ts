@@ -1,6 +1,7 @@
 import { useGameStore, playerRuntime } from '../store/gameStore';
 import { AudioScareKind, RoomId } from '../types/horror';
 import { audioSystem, JumpScareAudioVariant } from './AudioSystem';
+import { horrorAudioManager } from './HorrorAudioManager';
 import { pointerLockManager } from './PointerLockManager';
 
 export interface AudioScareDef {
@@ -275,6 +276,7 @@ class JumpScareManagerImpl {
   public triggerFinalEndingScare() {
     const store = useGameStore.getState();
     store.unlockAchievement('survivor');
+    audioSystem.preloadFinalExitAudio();
     audioSystem.silenceForTension(5500);
     store.showSubtitle('The corridor fell completely silent...', undefined, 2500);
 
@@ -287,15 +289,17 @@ class JumpScareManagerImpl {
 
     this.schedule(() => {
       audioSystem.stopInterruptibleAudio();
-      audioSystem.playAudioScareImpact('final_impact', [px, 1.65, pz + 0.8]);
       this.applySubtleCameraImpact(0.75);
       useGameStore.getState().setEndingFade(1);
     }, 3400);
 
+    // Authoritative Room 11 exit completion: transition into dark ending screen & start
+    // one-time sequential audio (ghost_screams_sound.mp3 -> piano-riff-sound.mp3)
     this.schedule(() => {
       const cur = useGameStore.getState();
       cur.setPhase('ending');
       pointerLockManager.releaseLock();
+      horrorAudioManager.triggerFinalRoom11ExitSequence('room_11_exit_complete');
     }, 4300);
   }
 

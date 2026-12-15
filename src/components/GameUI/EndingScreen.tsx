@@ -5,6 +5,7 @@ import { useGameStore, playerRuntime } from '../../store/gameStore';
 import { jumpScareManager } from '../../systems/JumpScareManager';
 import { horrorDirector } from '../../systems/HorrorDirector';
 import { audioSystem } from '../../systems/AudioSystem';
+import { horrorAudioManager } from '../../systems/HorrorAudioManager';
 import { pointerLockManager } from '../../systems/PointerLockManager';
 
 export const EndingScreen: React.FC = () => {
@@ -34,6 +35,7 @@ export const EndingScreen: React.FC = () => {
 
   const handleRestart = () => {
     jumpScareManager.clearAll();
+    horrorAudioManager.stopFinalExitAudio();
     horrorDirector.reset();
     playerRuntime.resetPosition = true;
     resetGame();
@@ -42,6 +44,7 @@ export const EndingScreen: React.FC = () => {
 
   const handleMainMenu = () => {
     jumpScareManager.clearAll();
+    horrorAudioManager.stopFinalExitAudio();
     audioSystem.stopAmbient();
     playerRuntime.resetPosition = true;
     setPhase('intro');
@@ -169,7 +172,7 @@ export const EndingScreen: React.FC = () => {
               <div className="space-y-4 font-cinzel text-xs tracking-[0.18em] text-[#aaa]">
                 <div>
                   <div className="text-[10px] text-[#666] uppercase">GAME &amp; DIRECTION</div>
-                  <div className="text-[#C9C9C9] mt-0.5">THE HAUNTED — 10-ROOM EDITION</div>
+                  <div className="text-[#C9C9C9] mt-0.5">THE HAUNTED — 11-ROOM EDITION</div>
                 </div>
                 <div>
                   <div className="text-[10px] text-[#666] uppercase">3D ENGINE &amp; ATMOSPHERE</div>
@@ -177,12 +180,12 @@ export const EndingScreen: React.FC = () => {
                 </div>
                 <div>
                   <div className="text-[10px] text-[#666] uppercase">SPATIAL HORROR AUDIO</div>
-                  <div className="text-[#C9C9C9] mt-0.5">WEB AUDIO API HRTF • 10 ROOM SOUNDSCAPES</div>
+                  <div className="text-[#C9C9C9] mt-0.5">WEB AUDIO API • 11 ROOM SOUNDSCAPES</div>
                 </div>
                 <div>
-                  <div className="text-[10px] text-[#666] uppercase">THE 10 ROOMS</div>
+                  <div className="text-[10px] text-[#666] uppercase">THE 11 ROOMS</div>
                   <div className="text-[#C9C9C9] mt-0.5 leading-relaxed">
-                    RECEPTION • WARD • MIRROR ROOM • NURSERY • OPERATING ROOM • BASEMENT • MORGUE • CHAPEL • ARCHIVE • FINAL CORRIDOR
+                    RECEPTION • WARD • MIRROR ROOM • NURSERY • OPERATING ROOM • BASEMENT • MORGUE • CHAPEL • ARCHIVE • THE CONJURING: MISS ME • FINAL CORRIDOR
                   </div>
                 </div>
               </div>

@@ -52,6 +52,12 @@ class AudioSystemImpl {
   private room06FadingOut = false;
   private readonly ROOM_06_MUSIC_URL = './audio/kiravale-horror.mp3';
 
+  // Dedicated singleton streaming audio players for Room 11 Final Exit Sequence
+  private finalScreamAudio: HTMLAudioElement | null = null;
+  private finalPianoAudio: HTMLAudioElement | null = null;
+  private readonly FINAL_SCREAM_URL = './audio/ghost_screams_sound.mp3';
+  private readonly FINAL_PIANO_URL = './audio/piano-riff-sound.mp3';
+
   private ambientNodes: AudioNode[] = [];
   private droneGain: GainNode | null = null;
   private tensionGain: GainNode | null = null;
@@ -207,6 +213,14 @@ class AudioSystemImpl {
       this.room06Audio.volume = this.muted ? 0 : Math.max(0, Math.min(1, this.masterVol * this.musicVol));
       this.room06Audio.muted = this.muted;
     }
+    if (this.finalScreamAudio) {
+      this.finalScreamAudio.volume = this.muted ? 0 : Math.max(0, Math.min(1, this.masterVol * this.scareVol));
+      this.finalScreamAudio.muted = this.muted;
+    }
+    if (this.finalPianoAudio) {
+      this.finalPianoAudio.volume = this.muted ? 0 : Math.max(0, Math.min(1, this.masterVol * this.musicVol));
+      this.finalPianoAudio.muted = this.muted;
+    }
     if (!this.ctx || !this.masterGain || !this.musicGain || !this.envGain || !this.scareGain) return;
     const now = this.ctx.currentTime;
     this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.masterVol, now, 0.05);
@@ -349,6 +363,93 @@ class AudioSystemImpl {
     if (this.room06Audio) {
       this.room06Audio.pause();
       this.room06Audio.currentTime = 0;
+    }
+  }
+
+  /** Preload both Room 11 final exit audio tracks (singleton elements, never duplicated) */
+  public preloadFinalExitAudio(): void {
+    if (!this.finalScreamAudio) {
+      const scream = new Audio(this.FINAL_SCREAM_URL);
+      scream.preload = 'auto';
+      scream.loop = false;
+      this.finalScreamAudio = scream;
+    }
+    if (!this.finalPianoAudio) {
+      const piano = new Audio(this.FINAL_PIANO_URL);
+      piano.preload = 'auto';
+      piano.loop = false;
+      this.finalPianoAudio = piano;
+    }
+  }
+
+  /**
+   * Plays the Room 11 Final Exit sequence strictly in order:
+   * 1. ./audio/ghost_screams_sound.mp3 (~7s, non-looping)
+   * 2. Immediately upon scream's native 'ended' event (0 artificial delay):
+   *    ./audio/piano-riff-sound.mp3 (~1:41, non-looping)
+   * Never overlaps tracks; if scream playback fails/blocks, piano does NOT start.
+   */
+  public playFinalExitAudioSequence(
+    onSequenceComplete: () => void,
+    onError: (errMsg: string) => void
+  ): void {
+    this.preloadFinalExitAudio();
+    const scream = this.finalScreamAudio!;
+    const piano = this.finalPianoAudio!;
+
+    // Stop any previous playback & clear old handlers so listeners never duplicate
+    this.stopFinalExitAudio();
+
+    scream.volume = this.muted ? 0 : Math.max(0, Math.min(1, this.masterVol * this.scareVol));
+    scream.muted = this.muted;
+    piano.volume = this.muted ? 0 : Math.max(0, Math.min(1, this.masterVol * this.musicVol));
+    piano.muted = this.muted;
+
+    scream.onended = () => {
+      scream.onended = null;
+      // Start piano riff immediately after ghost scream genuinely finishes (zero delay)
+      piano.currentTime = 0;
+      piano.onended = () => {
+        piano.onended = null;
+        onSequenceComplete();
+      };
+      piano.onerror = () => {
+        piano.onerror = null;
+        onError('Failed to load ./audio/piano-riff-sound.mp3');
+      };
+      piano.play().catch((err) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        onError(`Piano playback blocked: ${msg}`);
+      });
+    };
+
+    scream.onerror = () => {
+      scream.onerror = null;
+      scream.onended = null;
+      onError('Failed to load ./audio/ghost_screams_sound.mp3');
+    };
+
+    scream.currentTime = 0;
+    scream.play().catch((err) => {
+      scream.onended = null;
+      const msg = err instanceof Error ? err.message : String(err);
+      onError(`Ghost scream playback blocked: ${msg}`);
+    });
+  }
+
+  /** Cleanly stops both final exit tracks (used on Play Again / Main Menu) */
+  public stopFinalExitAudio(): void {
+    if (this.finalScreamAudio) {
+      this.finalScreamAudio.onended = null;
+      this.finalScreamAudio.onerror = null;
+      this.finalScreamAudio.pause();
+      this.finalScreamAudio.currentTime = 0;
+    }
+    if (this.finalPianoAudio) {
+      this.finalPianoAudio.onended = null;
+      this.finalPianoAudio.onerror = null;
+      this.finalPianoAudio.pause();
+      this.finalPianoAudio.currentTime = 0;
     }
   }
 
