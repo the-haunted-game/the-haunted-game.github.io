@@ -5,7 +5,10 @@ import { useGameStore } from '../../store/gameStore';
 import { ROOM_PUZZLES } from '../../data/roomsData';
 import { getRoomKey } from '../../types/horror';
 import { audioSystem } from '../../systems/AudioSystem';
+import { horrorAudioManager } from '../../systems/HorrorAudioManager';
 import { pointerLockManager } from '../../systems/PointerLockManager';
+
+const ROOM_01_DRAWER_LAUGH_EVENT_ID = 'room_01_drawer_code_possessed_laugh';
 
 /**
  * Room-Isolated Interactive Puzzle Modal for all 10 Rooms (room_01 .. room_10).
@@ -29,9 +32,12 @@ export const PuzzleModal: React.FC = () => {
 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Clear transient error message whenever the active puzzle changes
+  // Clear transient error message & ensure Room 01 drawer laugh MP3 is preloaded
   useEffect(() => {
     setErrorMsg(null);
+    if (activePuzzleId === 'puzzle_room_01') {
+      void audioSystem.preloadFemaleLaugh();
+    }
   }, [activePuzzleId]);
 
   if (!activePuzzleId) return null;
@@ -67,6 +73,28 @@ export const PuzzleModal: React.FC = () => {
         solved: true,
       });
       markPuzzleSolved(puzzle.id);
+
+      // Room 01 Hidden Reception Drawer Lock: play possessed-laugh.mp3 once immediately on valid code
+      if (puzzle.id === 'puzzle_room_01') {
+        const store = useGameStore.getState();
+        if (store.getScareEventState(ROOM_01_DRAWER_LAUGH_EVENT_ID) === 'pending') {
+          store.setScareEventState(ROOM_01_DRAWER_LAUGH_EVENT_ID, 'executing', false);
+          const res = horrorAudioManager.playEvent(
+            'ROOM_01_FEMALE_CREEPY_LAUGH',
+            [-3.6, 1.0, 0.5],
+            undefined,
+            () => {
+              useGameStore.getState().setScareEventState(ROOM_01_DRAWER_LAUGH_EVENT_ID, 'completed', true);
+            }
+          );
+          if (res.ok) {
+            store.setScareEventState(ROOM_01_DRAWER_LAUGH_EVENT_ID, 'completed', true);
+          } else {
+            store.setScareEventState(ROOM_01_DRAWER_LAUGH_EVENT_ID, 'pending', false);
+          }
+        }
+      }
+
       closePuzzle();
       pointerLockManager.requestLock();
       showSubtitle(
