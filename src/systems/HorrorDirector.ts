@@ -2,6 +2,7 @@ import { useGameStore, playerRuntime } from '../store/gameStore';
 import { audioSystem } from './AudioSystem';
 import { horrorAudioManager } from './HorrorAudioManager';
 import { randomHorrorDirector } from './RandomHorrorDirector';
+import { torchDisturbanceController } from './TorchDisturbanceController';
 
 /**
  * Psychological HorrorAudioDirector & EnvironmentalEventManager:
@@ -48,11 +49,16 @@ class HorrorDirectorImpl {
     horrorAudioManager.resetSessionLocks();
     this.ensureRoom06Subscription();
     randomHorrorDirector.reset();
+    torchDisturbanceController.reset();
   }
 
   public tick(now: number) {
     this.ensureRoom06Subscription();
     this.syncRoom06MusicFromStore();
+
+    // Centralized one-time supernatural torch disturbance controller (Rooms 03, 06, 09, 10 only)
+    // Called before early pause/modal return so pause durations never accumulate into its countdown
+    torchDisturbanceController.tick(now);
 
     const state = useGameStore.getState();
     if (

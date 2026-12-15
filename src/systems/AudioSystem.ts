@@ -45,6 +45,12 @@ class AudioSystemImpl {
   private activeMissMeStop: (() => void) | null = null;
   private readonly MISS_ME_URL = './audio/freesound_community.mp3';
 
+  // Dedicated preloaded buffer for Random Supernatural Torch Disturbance (light_blinking.mp3, ~2.74s)
+  private torchDisturbanceBuffer: AudioBuffer | null = null;
+  private torchDisturbanceLoading: Promise<AudioBuffer | null> | null = null;
+  private activeTorchDisturbanceStop: (() => void) | null = null;
+  private readonly TORCH_DISTURBANCE_URL = './audio/light_blinking.mp3';
+
   // Dedicated singleton streaming audio player for Room 06 — Basement (kiravale-horror.mp3, 2:24)
   private room06Audio: HTMLAudioElement | null = null;
   private room06MusicCompleted = false;
@@ -117,6 +123,7 @@ class AudioSystemImpl {
         void this.preloadVampireMonster();
         void this.preloadRoboticJumpscare();
         void this.preloadMissMeScare();
+        void this.preloadTorchDisturbance();
       }
       if (this.ctx.state === 'suspended') {
         this.ctx.resume();
@@ -1380,6 +1387,116 @@ class AudioSystemImpl {
       durationMs,
       stop: stopFn,
     };
+  }
+
+  /** Preload and decode the supplied torch disturbance MP3 (./audio/light_blinking.mp3) */
+  public preloadTorchDisturbance(): Promise<AudioBuffer | null> {
+    if (this.torchDisturbanceBuffer) return Promise.resolve(this.torchDisturbanceBuffer);
+    if (this.torchDisturbanceLoading) return this.torchDisturbanceLoading;
+    if (!this.ctx) return Promise.resolve(null);
+
+    const ctx = this.ctx;
+    this.torchDisturbanceLoading = fetch(this.TORCH_DISTURBANCE_URL)
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status} loading ${this.TORCH_DISTURBANCE_URL}`);
+        }
+        return res.arrayBuffer();
+      })
+      .then((arr) => ctx.decodeAudioData(arr))
+      .then((decoded) => {
+        this.torchDisturbanceBuffer = decoded;
+        this.torchDisturbanceLoading = null;
+        return decoded;
+      })
+      .catch((err) => {
+        console.error('[AudioSystem] Failed to load light_blinking.mp3:', err);
+        this.torchDisturbanceLoading = null;
+        return null;
+      });
+
+    return this.torchDisturbanceLoading;
+  }
+
+  /**
+   * Plays ./audio/light_blinking.mp3 (~2.74s) once, synchronized with the flashlight flicker.
+   * - Single-instance guard (never overlaps).
+   * - Never loops, never interrupts Room 06 music or other room scare audio.
+   * - Respects master volume, environmental volume, and mute settings via envGain -> masterGain.
+   */
+  public playTorchDisturbance(
+    onEnded?: () => void
+  ): { ok: boolean; durationMs: number; stop: () => void; error?: string } {
+    if (this.muted) {
+      return { ok: true, durationMs: 2736, stop: () => {} };
+    }
+    if (!this.ctx || this.ctx.state !== 'running' || !this.envGain) {
+      return { ok: false, durationMs: 0, stop: () => {}, error: 'AudioContext not running' };
+    }
+    if (!this.torchDisturbanceBuffer) {
+      void this.preloadTorchDisturbance();
+      return {
+        ok: false,
+        durationMs: 0,
+        stop: () => {},
+        error: 'Loading ./audio/light_blinking.mp3...',
+      };
+    }
+    // Enforce strict single-instance playback (no overlapping instances)
+    if (this.activeTorchDisturbanceStop) {
+      return { ok: false, durationMs: 0, stop: () => {}, error: 'Torch disturbance audio already playing' };
+    }
+
+    try {
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.torchDisturbanceBuffer;
+      src.loop = false;
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(1.15, now);
+
+      src.connect(gain);
+      gain.connect(this.envGain);
+
+      let endedFired = false;
+      const stopFn = () => {
+        try {
+          src.onended = null;
+          src.stop();
+        } catch {
+          // already stopped
+        }
+        if (this.activeTorchDisturbanceStop === stopFn) {
+          this.activeTorchDisturbanceStop = null;
+        }
+      };
+      this.activeTorchDisturbanceStop = stopFn;
+
+      src.onended = () => {
+        if (this.activeTorchDisturbanceStop === stopFn) {
+          this.activeTorchDisturbanceStop = null;
+        }
+        if (endedFired) return;
+        endedFired = true;
+        onEnded?.();
+      };
+
+      src.start(now);
+      const durationMs = Math.ceil(this.torchDisturbanceBuffer.duration * 1000);
+      return { ok: true, durationMs, stop: stopFn };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error('[AudioSystem] Torch disturbance playback failed:', msg);
+      return { ok: false, durationMs: 0, stop: () => {}, error: msg };
+    }
+  }
+
+  public stopTorchDisturbance(): void {
+    if (this.activeTorchDisturbanceStop) {
+      this.activeTorchDisturbanceStop();
+      this.activeTorchDisturbanceStop = null;
+    }
   }
 
   /** Crisp brass desk reception service bell ping */

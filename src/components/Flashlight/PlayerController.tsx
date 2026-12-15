@@ -9,6 +9,7 @@ import { ROOMS_METADATA } from '../../data/roomsData';
 import { audioSystem } from '../../systems/AudioSystem';
 import { horrorAudioManager } from '../../systems/HorrorAudioManager';
 import { horrorDirector } from '../../systems/HorrorDirector';
+import { torchDisturbanceController } from '../../systems/TorchDisturbanceController';
 import { jumpScareManager } from '../../systems/JumpScareManager';
 import { pointerLockManager } from '../../systems/PointerLockManager';
 import { detectTouchDevice, mobileInputController } from '../../systems/MobileInputController';
@@ -485,12 +486,16 @@ export const PlayerController: React.FC = () => {
       flashTargetRef.current.position.copy(targetPosVec.current);
       flashlightRef.current.target = flashTargetRef.current;
 
+      const torchMult = torchDisturbanceController.getIntensityMultiplier(
+        performance.now(),
+        state.settings.reducedFlashing
+      );
       flashlightRef.current.intensity = state.flashlightOn
-        ? 19.0 * state.settings.flashlightSensitivity
+        ? 19.0 * state.settings.flashlightSensitivity * torchMult
         : 0;
       if (fillLightRef.current) {
         fillLightRef.current.position.copy(camera.position);
-        fillLightRef.current.intensity = state.flashlightOn ? 0.65 : 0.18;
+        fillLightRef.current.intensity = state.flashlightOn ? 0.18 + 0.47 * torchMult : 0.18;
       }
     }
 
