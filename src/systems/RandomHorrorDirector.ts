@@ -206,6 +206,20 @@ export const PRIMARY_ROOM_SCARES: Record<RoomId, PrimaryRoomScareDef> = {
       pulseShake(0.36 * scale, 280);
     },
   },
+  13: {
+    id: 'room_13_curse_rumble',
+    roomId: 13,
+    title: 'Subterranean Curse Chamber Rumble',
+    category: 'cinematic',
+    audioEventId: 'ROOM_10_ATMOSPHERIC_RUMBLE',
+    durationMs: 2800,
+    position: [0, 1.5, -177.2],
+    subtitle: 'The subterranean stone floor trembled beneath the curse altar...',
+    onVisualEffect: (scale) => {
+      triggerBriefRoomFlicker(13, 380);
+      pulseShake(0.3 * scale, 260);
+    },
+  },
 };
 
 /** Finite one-time thunderstorm event IDs — thunder never loops endlessly */
@@ -492,7 +506,7 @@ class RandomHorrorDirectorImpl {
 
   /** Development-only manual trigger (still obeys strict one-time registry!) */
   public triggerEventById(eventId: string): boolean {
-    for (const roomId of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as RoomId[]) {
+    for (const roomId of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] as RoomId[]) {
       const def = PRIMARY_ROOM_SCARES[roomId];
       if (def.id === eventId) {
         return this.executePrimaryScare(def, 'dev_manual_button');

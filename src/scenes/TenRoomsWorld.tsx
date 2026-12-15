@@ -18,6 +18,7 @@ import {
 } from '../components/Interactions/InteractiveProps';
 import { MorgueSetpiece } from './MorgueSetpiece';
 import { RingTVSetpiece } from './RingTVSetpiece';
+import { ElevatorAndCurseSetpiece } from './ElevatorAndCurseSetpiece';
 
 /** Key that only materializes after its corresponding room puzzle is solved */
 const GatedKeyPickup: React.FC<{
@@ -169,27 +170,27 @@ export const TenRoomsWorld: React.FC = () => {
   const rustTex = useMemo(() => textureGenerator.getBasementRust(6, 2), []);
 
   const H = 3.9;
-  const roomIds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
+  const roomIds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] as const;
 
   return (
     <group>
-      {/* Continuous 12-Room Floor, Ceiling & Outer Walls (z: +6 down to -166) */}
-      <mesh position={[0, 0, -80]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[11.2, 173]} />
+      {/* Continuous 13-Room Floor, Ceiling & Outer Walls (z: +6 down to -184) */}
+      <mesh position={[0, 0, -89]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[11.2, 191]} />
         <meshStandardMaterial map={floorTex} roughness={0.34} metalness={0.18} />
       </mesh>
-      <mesh position={[0, H, -80]} rotation={[Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[11.2, 173]} />
+      <mesh position={[0, H, -89]} rotation={[Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[11.2, 191]} />
         <meshStandardMaterial map={ceilTex} roughness={0.95} />
       </mesh>
 
       {/* Outer West & East Walls */}
-      <mesh position={[-5.5, H / 2, -80]} receiveShadow>
-        <boxGeometry args={[0.3, H, 173]} />
+      <mesh position={[-5.5, H / 2, -89]} receiveShadow>
+        <boxGeometry args={[0.3, H, 191]} />
         <meshStandardMaterial map={wallTex} roughness={0.88} />
       </mesh>
-      <mesh position={[5.5, H / 2, -80]} receiveShadow>
-        <boxGeometry args={[0.3, H, 173]} />
+      <mesh position={[5.5, H / 2, -89]} receiveShadow>
+        <boxGeometry args={[0.3, H, 191]} />
         <meshStandardMaterial map={wallTex} roughness={0.88} />
       </mesh>
       {/* South Back Wall (z = +6) */}
@@ -198,13 +199,13 @@ export const TenRoomsWorld: React.FC = () => {
         <meshStandardMaterial map={wallTex} roughness={0.88} />
       </mesh>
 
-      {/* Dividing Walls, Doors & Overhead Constant-Safe Lights for all 12 Rooms */}
+      {/* Dividing Walls, Doors & Overhead Constant-Safe Lights for all 13 Rooms */}
       {roomIds.map((id) => {
         const m = ROOMS_METADATA[id];
-        const doorZ = id === 12 ? -165.4 : m.zEnd;
+        const doorZ = id === 12 ? -165.4 : id === 13 ? -183.4 : m.zEnd;
         const midZ = (m.zStart + m.zEnd) / 2;
         const doorVariant =
-          id === 12 ? 'exit' : id === 6 || id === 7 || id === 8 || id === 10 ? 'steel' : 'wood';
+          id === 13 ? 'exit' : id === 6 || id === 7 || id === 8 || id === 10 ? 'steel' : 'wood';
 
         return (
           <group key={id}>
@@ -228,10 +229,12 @@ export const TenRoomsWorld: React.FC = () => {
               <meshStandardMaterial map={wallTex} roughness={0.88} />
             </mesh>
 
-            <HorrorDoor doorId={m.doorId} position={[0, 0, doorZ]} variant={doorVariant} />
+            {id !== 12 && (
+              <HorrorDoor doorId={m.doorId} position={[0, 0, doorZ]} variant={doorVariant} />
+            )}
 
-            {/* Streamed Atmospheric Room Lights (Room 08 Ring & Room 11 MISS ME kept dark for CRT/flashlight impact) */}
-            {isRoomActive(id) && id !== 8 && id !== 11 && (
+            {/* Streamed Atmospheric Room Lights (Room 08 Ring, Room 11 MISS ME & Room 13 Curse use custom lighting) */}
+            {isRoomActive(id) && id !== 8 && id !== 11 && id !== 13 && (
               <>
                 <FlickeringLight
                   position={[0, H - 0.1, isLowQuality ? midZ : midZ + 2.8]}
@@ -757,9 +760,22 @@ export const TenRoomsWorld: React.FC = () => {
         </mesh>
         <PuzzlePedestal puzzleId="puzzle_room_10" position={[3.6, 1.2, -147.5]} color="#cc2222" />
         <GatedKeyPickup itemId="key_room_10" puzzleId="puzzle_room_10" position={[3.35, 1.5, -147.5]} />
-        {/* Cold Moonlight beyond the Final Exit Door */}
-        <pointLight position={[0, 2.2, -152.6]} color="#a6cde0" intensity={3.4} distance={10} />
+        {/* Cold Moonlight beyond the Final Corridor */}
+        <pointLight position={[0, 2.2, -152.6]} color="#a6cde0" intensity={1.8} distance={8} />
       </group>
+      )}
+
+      {/* ==================== ELEVATOR + SECRET ROOM 13: THE CURSE (z: -165.4 to -184.0) ==================== */}
+      {(isRoomActive(12) || isRoomActive(13)) && (
+        <group>
+          <ElevatorAndCurseSetpiece />
+          <PuzzlePedestal puzzleId="puzzle_room_13_curse" position={[0, 1.25, -177.2]} color="#9e1c24" />
+          <GatedKeyPickup
+            itemId="key_room_13_curse"
+            puzzleId="puzzle_room_13_curse"
+            position={[0, 1.52, -176.7]}
+          />
+        </group>
       )}
     </group>
   );

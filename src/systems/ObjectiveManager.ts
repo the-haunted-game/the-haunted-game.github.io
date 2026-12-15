@@ -37,6 +37,7 @@ class ObjectiveManagerImpl {
       10: 'INVESTIGATION',
       11: 'INVESTIGATION',
       12: 'INVESTIGATION',
+      13: 'INVESTIGATION',
     };
   }
 
@@ -70,7 +71,10 @@ class ObjectiveManagerImpl {
 
   public getObjectiveText(roomId: RoomId, state: ObjectiveState): string {
     if (roomId === 12 && state === 'NEXT_ROOM') {
-      return 'Unlock the final exit door and escape.';
+      return 'Unlock and enter the old hospital elevator at the end of the corridor.';
+    }
+    if (roomId === 13 && state === 'NEXT_ROOM') {
+      return 'Unlock the final exit gate and escape the curse.';
     }
     return OBJECTIVE_TEXT[state];
   }

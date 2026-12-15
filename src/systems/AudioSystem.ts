@@ -81,6 +81,11 @@ class AudioSystemImpl {
   private interruptTimers: ReturnType<typeof setTimeout>[] = [];
   private interruptNodes: AudioNode[] = [];
 
+  // Dedicated single-instance nodes for Room 12 -> Room 13 Elevator Descent
+  private elevatorNodes: AudioNode[] = [];
+  private elevatorGain: GainNode | null = null;
+  private elevatorActive = false;
+
   public unlock(): boolean {
     try {
       const AudioCtx =
@@ -1497,6 +1502,181 @@ class AudioSystemImpl {
       this.activeTorchDisturbanceStop();
       this.activeTorchDisturbanceStop = null;
     }
+  }
+
+  /**
+   * Starts the single-instance mechanical elevator motor & low-frequency shaft rumble
+   * for the Room 12 -> Room 13 descent (~12s). Respects master/env volume & mute.
+   */
+  public startElevatorDescentAudio(): void {
+    if (this.muted || !this.ctx || !this.envGain || this.elevatorActive) return;
+    if (this.ctx.state !== 'running') {
+      void this.ctx.resume();
+    }
+    this.stopElevatorDescentAudio();
+    this.elevatorActive = true;
+
+    const now = this.ctx.currentTime;
+    const masterElevGain = this.ctx.createGain();
+    // Smoothly ramp motor up over 0-2s, intensify 7-11s, then wind down 11-12.2s
+    masterElevGain.gain.setValueAtTime(0.001, now);
+    masterElevGain.gain.linearRampToValueAtTime(0.36, now + 1.8);
+    masterElevGain.gain.linearRampToValueAtTime(0.46, now + 6.5);
+    masterElevGain.gain.linearRampToValueAtTime(0.62, now + 9.6);
+    masterElevGain.gain.linearRampToValueAtTime(0.28, now + 11.2);
+    masterElevGain.gain.linearRampToValueAtTime(0.001, now + 12.2);
+    masterElevGain.connect(this.envGain);
+    this.elevatorGain = masterElevGain;
+
+    // 1. Deep mechanical motor hum (50Hz + 100Hz harmonics through low-pass)
+    const motorFilter = this.ctx.createBiquadFilter();
+    motorFilter.type = 'lowpass';
+    motorFilter.frequency.setValueAtTime(140, now);
+    motorFilter.frequency.linearRampToValueAtTime(220, now + 8.5);
+    motorFilter.frequency.linearRampToValueAtTime(95, now + 12.0);
+    motorFilter.connect(masterElevGain);
+
+    const osc1 = this.ctx.createOscillator();
+    osc1.type = 'sawtooth';
+    osc1.frequency.setValueAtTime(42, now);
+    osc1.frequency.linearRampToValueAtTime(56, now + 2.2);
+    osc1.frequency.linearRampToValueAtTime(62, now + 9.2);
+    osc1.frequency.linearRampToValueAtTime(34, now + 12.0);
+
+    const osc2 = this.ctx.createOscillator();
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(84, now);
+    osc2.frequency.linearRampToValueAtTime(112, now + 2.2);
+    osc2.frequency.linearRampToValueAtTime(124, now + 9.2);
+    osc2.frequency.linearRampToValueAtTime(68, now + 12.0);
+
+    const oscGain = this.ctx.createGain();
+    oscGain.gain.setValueAtTime(0.32, now);
+    osc1.connect(oscGain);
+    osc2.connect(oscGain);
+    oscGain.connect(motorFilter);
+
+    osc1.start(now);
+    osc2.start(now);
+
+    // 2. Low-frequency underground shaft rumble (looped noise through 110Hz LP)
+    const nodes: AudioNode[] = [osc1, osc2, oscGain, motorFilter, masterElevGain];
+    if (this.noiseBuffer) {
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = this.noiseBuffer;
+      noise.loop = true;
+
+      const rumbleFilter = this.ctx.createBiquadFilter();
+      rumbleFilter.type = 'lowpass';
+      rumbleFilter.frequency.setValueAtTime(115, now);
+
+      const rumbleGain = this.ctx.createGain();
+      rumbleGain.gain.setValueAtTime(0.55, now);
+
+      noise.connect(rumbleFilter);
+      rumbleFilter.connect(rumbleGain);
+      rumbleGain.connect(masterElevGain);
+      noise.start(now);
+      nodes.push(noise, rumbleFilter, rumbleGain);
+    }
+
+    this.elevatorNodes = nodes;
+  }
+
+  /** Metallic cable tension creak inside the descending elevator shaft */
+  public playElevatorCreak(): void {
+    if (this.muted || !this.ctx || !this.envGain) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(240 + Math.random() * 90, now);
+    osc.frequency.exponentialRampToValueAtTime(110 + Math.random() * 40, now + 0.65);
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(420, now);
+    bp.Q.setValueAtTime(6, now);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.24, now + 0.08);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+
+    osc.connect(bp);
+    bp.connect(gain);
+    gain.connect(this.envGain);
+    osc.start(now);
+    osc.stop(now + 0.75);
+  }
+
+  /** Heavy mechanical brake impact / shaft jolt near bottom of descent */
+  public playElevatorImpact(): void {
+    if (this.muted || !this.ctx || !this.envGain) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(125, now);
+    osc.frequency.exponentialRampToValueAtTime(28, now + 0.45);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.75, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+
+    osc.connect(gain);
+    gain.connect(this.envGain);
+    osc.start(now);
+    osc.stop(now + 0.6);
+
+    this.playMetalImpact(undefined, 'env');
+  }
+
+  /** Hydraulic brake stop & heavy sliding steel elevator doors */
+  public playElevatorDoorsSlide(): void {
+    if (this.muted || !this.ctx || !this.envGain || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(680, now);
+    bp.frequency.linearRampToValueAtTime(340, now + 1.1);
+    bp.Q.setValueAtTime(2.5, now);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.26, now + 0.15);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.25);
+
+    src.connect(bp);
+    bp.connect(gain);
+    gain.connect(this.envGain);
+    src.start(now);
+    src.stop(now + 1.3);
+  }
+
+  public stopElevatorDescentAudio(): void {
+    this.elevatorActive = false;
+    if (this.elevatorGain && this.ctx) {
+      try {
+        this.elevatorGain.gain.cancelScheduledValues(this.ctx.currentTime);
+        this.elevatorGain.gain.setValueAtTime(0.0001, this.ctx.currentTime);
+      } catch {
+        // ignore
+      }
+    }
+    this.elevatorNodes.forEach((n) => {
+      try {
+        if ('stop' in n && typeof (n as AudioScheduledSourceNode).stop === 'function') {
+          (n as AudioScheduledSourceNode).stop();
+        }
+        n.disconnect();
+      } catch {
+        // already stopped
+      }
+    });
+    this.elevatorNodes = [];
+    this.elevatorGain = null;
   }
 
   /** Crisp brass desk reception service bell ping */

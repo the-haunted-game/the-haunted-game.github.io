@@ -15,7 +15,7 @@ export interface InteractiveObjectDef {
   doorId?: string;
   puzzleId?: string;
   document?: InspectableDocument;
-  onSpecialTrigger?: 'haunted_photo' | 'true_exit';
+  onSpecialTrigger?: 'haunted_photo' | 'true_exit' | 'elevator_descent';
 }
 
 /**
@@ -1136,13 +1136,69 @@ export const INTERACTIVE_OBJECTS: InteractiveObjectDef[] = [
   {
     id: 'door_room_10',
     roomId: 12,
-    label: 'Sealed Asylum Exit Door',
-    actionText: 'Escape',
+    label: 'Old Hospital Elevator',
+    actionText: 'Enter Elevator',
     position: [0, 1.3, -165.4],
-    radius: 3.0,
+    radius: 3.1,
     kind: 'door',
     doorId: 'door_room_10',
     requiredKey: 'key_room_10',
+    onSpecialTrigger: 'elevator_descent',
+  },
+
+  // ======================= ROOM 13: THE CURSE (z: -166 to -184) =======================
+  {
+    id: 'r13_curse_tablet',
+    roomId: 13,
+    label: 'Carved Obsidian Curse Tablet',
+    actionText: 'Inspect',
+    position: [-2.8, 1.15, -174.5],
+    radius: 3.1,
+    kind: 'document',
+    document: {
+      id: 'r13_curse_tablet',
+      roomId: 13,
+      title: 'FLOOR -13 — THE ORIGIN OF THE CURSE',
+      subtitle: 'CARVED OBSIDIAN TABLET',
+      clueSummary: 'Curse Seal Incantation: [1] ASH → [2] BLOOD → [3] SILENCE',
+      content:
+        'Etched deep into cold subterranean obsidian beneath St. Jude Asylum:\n\n"Beneath the foundations lies Floor -13. To break the final seal and ascend from the dark, speak the three words in order:\n1. ASH\n2. BLOOD\n3. SILENCE"',
+      type: 'symbol',
+      category: 'essential_clue',
+      medium: 'carved_symbol',
+    },
+  },
+  {
+    id: 'r13_puzzle',
+    roomId: 13,
+    label: 'Subterranean Curse Altar',
+    actionText: 'Activate',
+    position: [0, 1.25, -177.2],
+    radius: 3.0,
+    kind: 'puzzle',
+    puzzleId: 'puzzle_room_13_curse',
+  },
+  {
+    id: 'key_room_13_curse',
+    roomId: 13,
+    label: 'Curse Breaker Key',
+    actionText: 'Collect',
+    position: [0, 1.52, -176.7],
+    radius: 3.0,
+    kind: 'key',
+    keyItemId: 'key_room_13_curse',
+    requiredPuzzle: 'puzzle_room_13_curse',
+  },
+  {
+    id: 'door_room_13_curse',
+    roomId: 13,
+    label: 'Sealed Subterranean Exit Gate',
+    actionText: 'Escape',
+    position: [0, 1.3, -183.4],
+    radius: 3.1,
+    kind: 'door',
+    doorId: 'door_room_13_curse',
+    requiredKey: 'key_room_13_curse',
     onSpecialTrigger: 'true_exit',
   },
 ];

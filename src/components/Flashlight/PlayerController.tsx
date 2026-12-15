@@ -11,6 +11,7 @@ import { horrorAudioManager } from '../../systems/HorrorAudioManager';
 import { horrorDirector } from '../../systems/HorrorDirector';
 import { torchDisturbanceController } from '../../systems/TorchDisturbanceController';
 import { ringTVController } from '../../systems/RingTVController';
+import { elevatorController } from '../../systems/ElevatorController';
 import { jumpScareManager } from '../../systems/JumpScareManager';
 import { pointerLockManager } from '../../systems/PointerLockManager';
 import { detectTouchDevice, mobileInputController } from '../../systems/MobileInputController';
@@ -132,6 +133,17 @@ export const PlayerController: React.FC = () => {
           undefined,
           3800
         );
+        return;
+      }
+
+      if (obj.onSpecialTrigger === 'elevator_descent') {
+        if (elevatorController.canStartDescent()) {
+          elevatorController.startDescent();
+          return;
+        }
+        // Already descended earlier in this playthrough — keep elevator walkthrough open
+        state.setDoorOpen(obj.doorId, true);
+        audioSystem.playElevatorDoorsSlide();
         return;
       }
 
@@ -363,6 +375,43 @@ export const PlayerController: React.FC = () => {
       mobileInputController.consumeCameraDeltas();
     }
 
+    // Lock normal movement & interactions while descending in the Room 12 -> Room 13 elevator
+    if (elevatorController.isPlayerLocked()) {
+      const elevFrame = elevatorController.updateFrame(performance.now());
+      euler.current.set(
+        playerRuntime.rotation.pitch,
+        playerRuntime.rotation.yaw,
+        elevFrame.cameraOffset[2],
+        'YXZ'
+      );
+      camera.quaternion.setFromEuler(euler.current);
+      camera.position.set(
+        playerRuntime.position.x + elevFrame.cameraOffset[0],
+        EYE_HEIGHT + elevFrame.cameraOffset[1],
+        playerRuntime.position.z
+      );
+      if (state.interactionPrompt !== null) {
+        state.setInteractionPrompt(null);
+      }
+      if (flashlightRef.current) {
+        camera.getWorldDirection(lookDirVec.current);
+        rightVec.current.crossVectors(lookDirVec.current, WORLD_UP).normalize();
+        rightOffsetVec.current.copy(rightVec.current).multiplyScalar(0.16);
+        flashlightRef.current.position.set(
+          camera.position.x + rightOffsetVec.current.x,
+          camera.position.y - 0.14,
+          camera.position.z + rightOffsetVec.current.z
+        );
+        targetPosVec.current.copy(camera.position).addScaledVector(lookDirVec.current, 10);
+        flashTargetRef.current.position.copy(targetPosVec.current);
+        flashlightRef.current.target = flashTargetRef.current;
+        flashlightRef.current.intensity = state.flashlightOn
+          ? 19.0 * state.settings.flashlightSensitivity
+          : 0;
+      }
+      return;
+    }
+
     let moveForward = 0;
     let moveRight = 0;
     if (!modalOpen) {
@@ -511,10 +560,10 @@ export const PlayerController: React.FC = () => {
 
       if (state.isRunning !== running) state.setIsRunning(running);
 
-      // Detect which of the 12 rooms the player is in by Z coordinate
+      // Detect which of the 13 rooms the player is in by Z coordinate
       const pz = playerRuntime.position.z;
       let detectedRoom: RoomId = 1;
-      for (const r of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as RoomId[]) {
+      for (const r of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] as RoomId[]) {
         const meta = ROOMS_METADATA[r];
         if (pz <= meta.zStart && pz >= meta.zEnd) {
           detectedRoom = r;

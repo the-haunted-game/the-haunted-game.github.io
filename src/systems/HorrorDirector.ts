@@ -4,6 +4,7 @@ import { horrorAudioManager } from './HorrorAudioManager';
 import { randomHorrorDirector } from './RandomHorrorDirector';
 import { torchDisturbanceController } from './TorchDisturbanceController';
 import { ringTVController } from './RingTVController';
+import { elevatorController } from './ElevatorController';
 
 /**
  * Psychological HorrorAudioDirector & EnvironmentalEventManager:
@@ -52,6 +53,7 @@ class HorrorDirectorImpl {
     randomHorrorDirector.reset();
     torchDisturbanceController.reset();
     ringTVController.reset();
+    elevatorController.reset();
   }
 
   public tick(now: number) {

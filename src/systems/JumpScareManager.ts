@@ -95,11 +95,14 @@ const AUDIO_SCARES_BY_ROOM: Record<
     { title: 'THE FINAL SILENCE', kind: 'final_silence_impact', audio: 'final_impact' },
     { title: 'FINAL EXIT ENCOUNTER', kind: 'final_silence_impact', audio: 'final_impact', subtitle: 'The footsteps stopped right behind the door.' },
   ],
+  13: [
+    { title: 'SUBTERRANEAN CURSE ECHO', kind: 'final_silence_impact', audio: 'final_impact', subtitle: 'Floor -13 was never meant to be found.' },
+  ],
 };
 
-// Build all distinct audio-driven psychological jump scares across all 12 rooms
+// Build all distinct audio-driven psychological jump scares across all 13 rooms
 export const ALL_50_SCARES: Record<string, AudioScareDef> = {};
-([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as RoomId[]).forEach((roomId) => {
+([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] as RoomId[]).forEach((roomId) => {
   AUDIO_SCARES_BY_ROOM[roomId].forEach((entry, idx) => {
     const id = `R${roomId.toString().padStart(2, '0')}_A${idx + 1}`;
     ALL_50_SCARES[id] = {

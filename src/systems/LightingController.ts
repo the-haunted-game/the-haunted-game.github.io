@@ -131,6 +131,16 @@ class LightingControllerImpl {
       hemiGroundColor: '#160a0a',
       hemiIntensity: 0.14,
     },
+    13: {
+      // Room 13 — THE CURSE (Subterranean Forbidden Chamber below Floor -13)
+      fogColor: '#060203',
+      fogDensity: 0.08,
+      ambientIntensity: 0.1,
+      ambientColor: '#5c1f22',
+      hemiSkyColor: '#6e252a',
+      hemiGroundColor: '#0c0405',
+      hemiIntensity: 0.11,
+    },
   };
 
   public getProfile(roomId: RoomId): RoomLightingProfile {

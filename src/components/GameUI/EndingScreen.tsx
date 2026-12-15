@@ -172,7 +172,7 @@ export const EndingScreen: React.FC = () => {
               <div className="space-y-4 font-cinzel text-xs tracking-[0.18em] text-[#aaa]">
                 <div>
                   <div className="text-[10px] text-[#666] uppercase">GAME &amp; DIRECTION</div>
-                  <div className="text-[#C9C9C9] mt-0.5">THE HAUNTED — 12-ROOM EDITION</div>
+                  <div className="text-[#C9C9C9] mt-0.5">THE HAUNTED — 13-ROOM EDITION</div>
                 </div>
                 <div>
                   <div className="text-[10px] text-[#666] uppercase">3D ENGINE &amp; ATMOSPHERE</div>
@@ -180,10 +180,10 @@ export const EndingScreen: React.FC = () => {
                 </div>
                 <div>
                   <div className="text-[10px] text-[#666] uppercase">SPATIAL HORROR AUDIO</div>
-                  <div className="text-[#C9C9C9] mt-0.5">WEB AUDIO API • 12 ROOM SOUNDSCAPES</div>
+                  <div className="text-[#C9C9C9] mt-0.5">WEB AUDIO API • 13 ROOM SOUNDSCAPES</div>
                 </div>
                 <div>
-                  <div className="text-[10px] text-[#666] uppercase">THE 12 ROOMS</div>
+                  <div className="text-[10px] text-[#666] uppercase">THE 13 ROOMS</div>
                   <div className="text-[#C9C9C9] mt-0.5 leading-relaxed">
                     RECEPTION • WARD • MIRROR ROOM • NURSERY • OPERATING ROOM • BASEMENT • MORGUE • CHAPEL • ARCHIVE • THE CONJURING: MISS ME • FINAL CORRIDOR
                   </div>
