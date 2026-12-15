@@ -84,7 +84,10 @@ export const PlayerController: React.FC = () => {
 
         // Single authoritative entry point: play possessed-laugh.mp3 ONCE only after key_room_01 is collected
         if (obj.keyItemId === 'key_room_01') {
-          horrorAudioManager.triggerRoom01DrawerKeyLaugh('key_collection_handler');
+          horrorAudioManager.triggerRoom01DrawerPossessedLaugh(
+            'PlayerController.executeObjectInteraction',
+            'key_room_01_collected'
+          );
         }
       }
       return;

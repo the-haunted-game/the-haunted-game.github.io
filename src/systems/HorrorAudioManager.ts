@@ -116,8 +116,8 @@ class HorrorAudioManagerImpl {
   private clearEventTimer: number | null = null;
   private queue: QueuedAudioRequest[] = [];
   private gestureHookAttached = false;
-  // Synchronous atomic guard for Room 01 drawer key possessed-laugh event
-  private drawerKeyLaughLock = false;
+  // Single authoritative 3-state controller for room_01_drawer_possessed_laugh (possessed-laugh.mp3)
+  private possessedLaughState: 'pending' | 'playing' | 'completed' = 'pending';
 
   /** Attach one-time passive user-gesture listener so Android Chrome / iOS Safari always resume AudioContext */
   public attachUserGestureUnlock(): void {
@@ -142,49 +142,62 @@ class HorrorAudioManagerImpl {
   }
 
   public resetSessionLocks(): void {
-    this.drawerKeyLaughLock = false;
+    this.possessedLaughState = 'pending';
   }
 
   /**
-   * Single atomic entry point for Room 01 drawer key collection audio (`possessed-laugh.mp3`).
-   * Plays ONLY after key_room_01 is confirmed in inventory and puzzle_room_01 is solved.
-   * Uses both a synchronous module lock and persistent scareEventStates to guarantee max 1 playback.
+   * SINGLE AUTHORITATIVE PLAYBACK CONTROLLER for ./audio/possessed-laugh.mp3
+   * Event ID: room_01_drawer_possessed_laugh
+   * States: pending -> playing -> completed (synchronous transition BEFORE audio.play())
+   * Only allowed trigger: confirmed key_room_01 collection after code 409 unlocks the drawer.
    */
-  public triggerRoom01DrawerKeyLaugh(source: string): boolean {
-    const eventId = 'room_01_drawer_key_unlocked_possessed_laugh';
+  public triggerRoom01DrawerPossessedLaugh(caller: string, source: string): boolean {
+    const eventId = 'room_01_drawer_possessed_laugh';
     const state = useGameStore.getState();
 
+    console.info(`[POSSESSED] REQUEST | caller=${caller} | source=${source}`);
+
+    // Sync with persistent save state (never replay after save/load or revisit)
+    const persisted = state.getScareEventState(eventId);
+    if (persisted === 'completed' || persisted === 'executing') {
+      this.possessedLaughState = 'completed';
+    }
+
+    if (this.possessedLaughState === 'playing') {
+      console.info(`[POSSESSED] BLOCKED: ALREADY PLAYING | caller=${caller} | source=${source}`);
+      return false;
+    }
+
+    if (this.possessedLaughState === 'completed') {
+      console.info(`[POSSESSED] BLOCKED: ALREADY COMPLETED | caller=${caller} | source=${source}`);
+      return false;
+    }
+
+    // Verify authoritative key collection & puzzle completion
     if (!state.hasItem('key_room_01') || !state.isPuzzleSolved('puzzle_room_01')) {
-      console.info(`[HORROR AUDIO] Playback: BLOCKED – KEY NOT COLLECTED (source=${source})`);
+      console.info(`[POSSESSED] BLOCKED: KEY NOT COLLECTED | caller=${caller} | source=${source}`);
       return false;
     }
 
-    console.info(`[DRAWER] Key collected: TRUE (source=${source})`);
-
-    const regStatus = state.getScareEventState(eventId);
-    if (this.drawerKeyLaughLock || regStatus === 'executing' || regStatus === 'completed') {
-      console.info(`[HORROR AUDIO] Playback: BLOCKED – ALREADY EXECUTED (source=${source})`);
-      return false;
-    }
-
-    // Synchronous atomic lock BEFORE starting audio playback
-    this.drawerKeyLaughLock = true;
-    state.setScareEventState(eventId, 'executing', false);
+    // Synchronous state transition BEFORE calling playback (blocks all concurrent/duplicate requests)
+    this.possessedLaughState = 'playing';
+    state.setScareEventState(eventId, 'executing', true);
 
     const res = this.playEvent('ROOM_01_DRAWER_KEY_LAUGH', [-3.6, 1.32, 0.2], undefined, () => {
+      this.possessedLaughState = 'completed';
       useGameStore.getState().setScareEventState(eventId, 'completed', true);
+      console.info(`[POSSESSED] PLAYBACK FINISHED | caller=${caller} | source=${source}`);
     });
 
     if (!res.ok) {
-      this.drawerKeyLaughLock = false;
-      state.setScareEventState(eventId, 'pending', false);
-      console.warn(`[HORROR AUDIO] Playback: FAILED (${res.error}) (source=${source})`);
+      // Log error and mark completed/do NOT auto-retry through multiple callbacks
+      this.possessedLaughState = 'completed';
+      state.setScareEventState(eventId, 'completed', true);
+      console.error(`[POSSESSED] PLAYBACK ERROR: ${res.error} | caller=${caller} | source=${source}`);
       return false;
     }
 
-    state.setScareEventState(eventId, 'completed', true);
-    console.info(`[HORROR AUDIO] Event ID: ${eventId}`);
-    console.info(`[HORROR AUDIO] Playback: STARTED (source=${source})`);
+    console.info(`[POSSESSED] PLAYBACK STARTED | caller=${caller} | source=${source}`);
     return true;
   }
 
@@ -298,32 +311,33 @@ class HorrorAudioManagerImpl {
       switch (eventId) {
         // ==================== ROOM 01 — RECEPTION ====================
         case 'ROOM_01_TELEPHONE_RING': {
-          // Room 01 automatic telephone scare now plays ./audio/possessed-laugh.mp3 once
-          const telLaughRes = audioSystem.playFemaleCreepyLaugh(position, () => {
+          const ringSec = (durationMs ?? 1850) / 1000;
+          eventDurationMs = ringSec * 1000 + 250;
+          const stopRing = audioSystem.playTelephoneRing(position, ringSec, 'scare', () => {
             useGameStore.getState().updateEnvState({ telephoneRinging: false });
             if (this.currentEvent === 'ROOM_01_TELEPHONE_RING') {
               this.stopCurrent();
             }
             onEnded?.();
           });
-          if (!telLaughRes.ok) {
-            this.currentEvent = null;
-            this.playbackStatus = 'error';
-            this.lastError = telLaughRes.error ?? 'Failed to play ./audio/possessed-laugh.mp3';
-            return { ok: false, error: this.lastError };
-          }
-          eventDurationMs = telLaughRes.durationMs + 400;
           useGameStore.getState().updateEnvState({ telephoneRinging: true });
           this.activeStopHandle = () => {
-            telLaughRes.stop();
+            stopRing();
             useGameStore.getState().updateEnvState({ telephoneRinging: false });
           };
           break;
         }
-        case 'ROOM_01_FEMALE_CREEPY_LAUGH':
+        case 'ROOM_01_FEMALE_CREEPY_LAUGH': {
+          // Separate distant corridor whisper so possessed-laugh.mp3 is ONLY played by room_01_drawer_possessed_laugh
+          audioSystem.playSpatialWhisper(position, 'scare');
+          eventDurationMs = 2200;
+          window.setTimeout(() => onEnded?.(), 2100);
+          break;
+        }
         case 'ROOM_01_DRAWER_KEY_LAUGH': {
+          // ONLY entry point in the entire project that plays ./audio/possessed-laugh.mp3
           const laughRes = audioSystem.playFemaleCreepyLaugh(position, () => {
-            if (this.currentEvent === eventId) {
+            if (this.currentEvent === 'ROOM_01_DRAWER_KEY_LAUGH') {
               this.stopCurrent();
             }
             onEnded?.();
@@ -334,7 +348,6 @@ class HorrorAudioManagerImpl {
             this.lastError = laughRes.error ?? 'Failed to play ./audio/possessed-laugh.mp3';
             return { ok: false, error: this.lastError };
           }
-          // Let the real MP3 play to its full natural duration before safety cleanup
           eventDurationMs = laughRes.durationMs + 400;
           this.activeStopHandle = laughRes.stop;
           break;
