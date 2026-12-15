@@ -82,31 +82,9 @@ export const PlayerController: React.FC = () => {
         interactionManager.clearTarget();
         audioSystem.playPickup();
 
-        // Room 01 Reception Key: play possessed-laugh.mp3 ONCE atomically AFTER key is confirmed in inventory
+        // Single authoritative entry point: play possessed-laugh.mp3 ONCE only after key_room_01 is collected
         if (obj.keyItemId === 'key_room_01') {
-          const after = useGameStore.getState();
-          const keyEventId = 'room_01_drawer_key_unlocked_possessed_laugh';
-          if (
-            after.hasItem('key_room_01') &&
-            after.isPuzzleSolved('puzzle_room_01') &&
-            after.getScareEventState(keyEventId) === 'pending'
-          ) {
-            // Atomically mark 'executing' synchronously to block any duplicate callbacks
-            after.setScareEventState(keyEventId, 'executing', false);
-            const res = horrorAudioManager.playEvent(
-              'ROOM_01_DRAWER_KEY_LAUGH',
-              [-3.6, 1.32, 0.2],
-              undefined,
-              () => {
-                useGameStore.getState().setScareEventState(keyEventId, 'completed', true);
-              }
-            );
-            if (res.ok) {
-              after.setScareEventState(keyEventId, 'completed', true);
-            } else {
-              after.setScareEventState(keyEventId, 'pending', false);
-            }
-          }
+          horrorAudioManager.triggerRoom01DrawerKeyLaugh('key_collection_handler');
         }
       }
       return;

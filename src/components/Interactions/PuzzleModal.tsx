@@ -61,7 +61,19 @@ export const PuzzleModal: React.FC = () => {
   };
 
   const verifyAnswer = (candidate: string, submittedValues: string[]) => {
+    // Prevent rapid double-clicks on OK from re-running validation
+    if (roomState.solved) return;
+
+    const isRoom01Drawer = puzzle.id === 'puzzle_room_01';
+    if (isRoom01Drawer) {
+      console.info(`[DRAWER] Input submitted: ${candidate}`);
+    }
+
     if (candidate.trim().toUpperCase() === puzzle.solution.toUpperCase()) {
+      if (isRoom01Drawer) {
+        console.info('[DRAWER] Code validation: SUCCESS');
+        console.info('[DRAWER] Drawer unlocked: TRUE');
+      }
       audioSystem.playPickup();
       updateRoomPuzzleProgress(roomKey, {
         selectedValues: submittedValues,
@@ -78,6 +90,10 @@ export const PuzzleModal: React.FC = () => {
         3600
       );
     } else {
+      if (isRoom01Drawer) {
+        console.info('[DRAWER] Code validation: FAILED');
+        console.info('[HORROR AUDIO] Playback: BLOCKED (source=keypad_ok_incorrect)');
+      }
       audioSystem.playMetalImpact();
       updateRoomPuzzleProgress(roomKey, {
         selectedValues: [],

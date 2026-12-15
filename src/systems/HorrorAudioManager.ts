@@ -116,6 +116,8 @@ class HorrorAudioManagerImpl {
   private clearEventTimer: number | null = null;
   private queue: QueuedAudioRequest[] = [];
   private gestureHookAttached = false;
+  // Synchronous atomic guard for Room 01 drawer key possessed-laugh event
+  private drawerKeyLaughLock = false;
 
   /** Attach one-time passive user-gesture listener so Android Chrome / iOS Safari always resume AudioContext */
   public attachUserGestureUnlock(): void {
@@ -137,6 +139,53 @@ class HorrorAudioManagerImpl {
 
     window.addEventListener('pointerdown', onGesture, { passive: true });
     window.addEventListener('keydown', onGesture, { passive: true });
+  }
+
+  public resetSessionLocks(): void {
+    this.drawerKeyLaughLock = false;
+  }
+
+  /**
+   * Single atomic entry point for Room 01 drawer key collection audio (`possessed-laugh.mp3`).
+   * Plays ONLY after key_room_01 is confirmed in inventory and puzzle_room_01 is solved.
+   * Uses both a synchronous module lock and persistent scareEventStates to guarantee max 1 playback.
+   */
+  public triggerRoom01DrawerKeyLaugh(source: string): boolean {
+    const eventId = 'room_01_drawer_key_unlocked_possessed_laugh';
+    const state = useGameStore.getState();
+
+    if (!state.hasItem('key_room_01') || !state.isPuzzleSolved('puzzle_room_01')) {
+      console.info(`[HORROR AUDIO] Playback: BLOCKED – KEY NOT COLLECTED (source=${source})`);
+      return false;
+    }
+
+    console.info(`[DRAWER] Key collected: TRUE (source=${source})`);
+
+    const regStatus = state.getScareEventState(eventId);
+    if (this.drawerKeyLaughLock || regStatus === 'executing' || regStatus === 'completed') {
+      console.info(`[HORROR AUDIO] Playback: BLOCKED – ALREADY EXECUTED (source=${source})`);
+      return false;
+    }
+
+    // Synchronous atomic lock BEFORE starting audio playback
+    this.drawerKeyLaughLock = true;
+    state.setScareEventState(eventId, 'executing', false);
+
+    const res = this.playEvent('ROOM_01_DRAWER_KEY_LAUGH', [-3.6, 1.32, 0.2], undefined, () => {
+      useGameStore.getState().setScareEventState(eventId, 'completed', true);
+    });
+
+    if (!res.ok) {
+      this.drawerKeyLaughLock = false;
+      state.setScareEventState(eventId, 'pending', false);
+      console.warn(`[HORROR AUDIO] Playback: FAILED (${res.error}) (source=${source})`);
+      return false;
+    }
+
+    state.setScareEventState(eventId, 'completed', true);
+    console.info(`[HORROR AUDIO] Event ID: ${eventId}`);
+    console.info(`[HORROR AUDIO] Playback: STARTED (source=${source})`);
+    return true;
   }
 
   public stopCurrent(): void {

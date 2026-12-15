@@ -1,5 +1,6 @@
 import { useGameStore, playerRuntime } from '../store/gameStore';
 import { audioSystem } from './AudioSystem';
+import { horrorAudioManager } from './HorrorAudioManager';
 import { randomHorrorDirector } from './RandomHorrorDirector';
 
 /**
@@ -44,6 +45,7 @@ class HorrorDirectorImpl {
     this.nextPianoAt = now + 16000;
     this.lastYaw = playerRuntime.rotation.yaw;
     audioSystem.resetRoom06Music();
+    horrorAudioManager.resetSessionLocks();
     this.ensureRoom06Subscription();
     randomHorrorDirector.reset();
   }
