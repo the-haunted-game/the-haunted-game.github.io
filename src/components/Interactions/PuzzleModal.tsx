@@ -136,7 +136,7 @@ export const PuzzleModal: React.FC = () => {
 
   return (
     <div
-      className="pointer-events-auto fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+      className="mobile-modal-backdrop pointer-events-auto fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={handleCloseAndResume}
     >
       <motion.div
@@ -149,29 +149,33 @@ export const PuzzleModal: React.FC = () => {
         }
         transition={{ duration: shakeCount > 0 ? 0.28 : 0.18 }}
         onClick={(e) => e.stopPropagation()}
-        className={`relative w-full max-w-md bg-[#0b0a0a] border p-6 sm:p-7 shadow-[0_0_70px_rgba(0,0,0,0.95)] transition-colors ${
+        className={`mobile-modal-card mobile-modal-puzzle relative w-full max-w-md bg-[#0b0a0a] border p-6 sm:p-7 shadow-[0_0_70px_rgba(0,0,0,0.95)] transition-colors ${
           errorMsg ? 'border-[#a02020]' : 'border-[#3a1c1c]'
         }`}
       >
         <button
           onClick={handleCloseAndResume}
-          className="absolute top-4 right-4 text-[#777] hover:text-white cursor-pointer"
+          className="absolute top-4 right-4 z-10 text-[#777] hover:text-white cursor-pointer"
           aria-label="Close Puzzle"
         >
           <X className="w-5 h-5" />
         </button>
 
-        <div className="flex items-center gap-2 font-cinzel text-[10px] tracking-[0.35em] text-[#A00000] uppercase mb-1">
-          <Lock className="w-3.5 h-3.5" />
-          ROOM {puzzle.roomId.toString().padStart(2, '0')} MECHANISM
+        <div className="mobile-modal-header pr-8">
+          <div className="flex items-center gap-2 font-cinzel text-[10px] tracking-[0.35em] text-[#A00000] uppercase mb-1">
+            <Lock className="w-3.5 h-3.5" />
+            ROOM {puzzle.roomId.toString().padStart(2, '0')} MECHANISM
+          </div>
+
+          <h3 className="font-cinzel text-lg tracking-[0.16em] text-[#e0d8d0] mb-2">
+            {puzzle.title}
+          </h3>
         </div>
 
-        <h3 className="font-cinzel text-lg tracking-[0.16em] text-[#e0d8d0] mb-2">
-          {puzzle.title}
-        </h3>
-        <p className="font-inter text-xs text-[#9c968e] leading-relaxed mb-5">
-          {puzzle.description}
-        </p>
+        <div className="mobile-modal-body">
+          <p className="font-inter text-xs text-[#9c968e] leading-relaxed mb-5">
+            {puzzle.description}
+          </p>
 
         {/* CODE KEYPAD PUZZLE */}
         {puzzle.type === 'code' && (
@@ -379,21 +383,23 @@ export const PuzzleModal: React.FC = () => {
               Discovered Hint: {discoveredHint.clueSummary}
             </p>
           )}
-          <div className="text-center pt-1">
-            {isTouchDevice ? (
-              <button
-                type="button"
-                onClick={handleCloseAndResume}
-                className="px-5 py-2 bg-[#161212] active:bg-[#2a1010] border border-[#3a2020] font-cinzel text-[10px] tracking-[0.26em] text-[#d8cfc5] uppercase cursor-pointer"
-              >
-                CLOSE PUZZLE
-              </button>
-            ) : (
-              <span className="font-cinzel text-[10px] tracking-[0.26em] text-[#777] uppercase">
-                PRESS ENTER OR ESC TO CLOSE
-              </span>
-            )}
-          </div>
+        </div>
+        </div>
+
+        <div className="mobile-modal-footer text-center pt-3">
+          {isTouchDevice ? (
+            <button
+              type="button"
+              onClick={handleCloseAndResume}
+              className="px-5 py-2 bg-[#161212] active:bg-[#2a1010] border border-[#3a2020] font-cinzel text-[10px] tracking-[0.26em] text-[#d8cfc5] uppercase cursor-pointer"
+            >
+              CLOSE PUZZLE
+            </button>
+          ) : (
+            <span className="font-cinzel text-[10px] tracking-[0.26em] text-[#777] uppercase">
+              PRESS ENTER OR ESC TO CLOSE
+            </span>
+          )}
         </div>
       </motion.div>
     </div>

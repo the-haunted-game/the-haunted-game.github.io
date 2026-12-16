@@ -44,16 +44,16 @@ export const JournalModal: React.FC = () => {
 
   return (
     <div
-      className="pointer-events-auto fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+      className="mobile-modal-backdrop pointer-events-auto fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={handleClose}
     >
       <motion.div
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-2xl max-h-[86vh] flex flex-col bg-[#0a0909] border border-[#301a1a] p-6 shadow-[0_0_80px_rgba(0,0,0,0.95)]"
+        className="mobile-modal-card relative w-full max-w-2xl max-h-[86vh] flex flex-col bg-[#0a0909] border border-[#301a1a] p-6 shadow-[0_0_80px_rgba(0,0,0,0.95)]"
       >
-        <div className="flex items-center justify-between border-b border-[#241c1c] pb-4 mb-4">
+        <div className="mobile-modal-header flex items-center justify-between border-b border-[#241c1c] pb-4 mb-4">
           <div className="flex items-center gap-3">
             <BookOpen className="w-5 h-5 text-[#A00000]" />
             <div>
@@ -74,7 +74,7 @@ export const JournalModal: React.FC = () => {
         </div>
 
         {/* Tabs */}
-        <div className="grid grid-cols-3 gap-2 mb-4">
+        <div className="mobile-modal-header grid grid-cols-3 gap-2 mb-4">
           {[
             { id: 'clues', label: `CLUES (${discoveredClues.length})` },
             { id: 'rooms', label: `${totalRooms} ROOMS (${collectedKeysCount}/${totalRooms} KEYS)` },
@@ -95,7 +95,7 @@ export const JournalModal: React.FC = () => {
         </div>
 
         {/* Scrollable Content */}
-        <div className="overflow-y-auto flex-1 pr-1 space-y-3">
+        <div className="mobile-modal-scroll overflow-y-auto flex-1 pr-1 space-y-3">
           {tab === 'clues' && (
             <>
               {discoveredClues.length === 0 ? (
@@ -218,7 +218,7 @@ export const JournalModal: React.FC = () => {
           )}
         </div>
 
-        <div className="mt-4 pt-3 border-t border-[#241c1c] text-center">
+        <div className="mobile-modal-footer mt-4 pt-3 border-t border-[#241c1c] text-center">
           {isTouchDevice ? (
             <button
               type="button"

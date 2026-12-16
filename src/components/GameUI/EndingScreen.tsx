@@ -151,14 +151,14 @@ export const EndingScreen: React.FC = () => {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setShowCredits(false)}
-            className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
+            className="mobile-modal-backdrop fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
           >
             <motion.div
               initial={{ scale: 0.94, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.94, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="relative w-full max-w-md bg-[#09090a] border border-[#2b1515] p-7 text-center"
+              className="mobile-modal-scroll-card relative w-full max-w-md bg-[#09090a] border border-[#2b1515] p-7 text-center"
             >
               <button
                 onClick={() => setShowCredits(false)}

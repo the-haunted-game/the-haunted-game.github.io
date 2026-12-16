@@ -65,11 +65,11 @@ export const SettingsModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div className="mobile-modal-backdrop fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
       <motion.div
         initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="w-full max-w-xl max-h-[90vh] overflow-y-auto bg-[#080808] border border-[#2a1515] p-6 sm:p-8 shadow-[0_0_80px_rgba(101,0,0,0.35)]"
+        className="mobile-modal-scroll-card w-full max-w-xl max-h-[90vh] overflow-y-auto bg-[#080808] border border-[#2a1515] p-6 sm:p-8 shadow-[0_0_80px_rgba(101,0,0,0.35)]"
       >
         <div className="flex items-center justify-between border-b border-[#252525] pb-4 mb-6">
           <div>

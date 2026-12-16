@@ -418,7 +418,7 @@ export const GameHUD: React.FC = () => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="pointer-events-auto fixed inset-0 z-40 bg-black/85 flex items-center justify-center p-4"
+            className="mobile-modal-backdrop pointer-events-auto fixed inset-0 z-40 bg-black/85 flex items-center justify-center p-4"
             onClick={() => {
               closeDocument();
               pointerLockManager.requestLock();
@@ -429,7 +429,7 @@ export const GameHUD: React.FC = () => {
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className={`relative w-full max-w-lg p-6 sm:p-8 shadow-[0_0_60px_rgba(0,0,0,0.95)] border ${
+              className={`mobile-modal-card mobile-modal-document relative w-full max-w-lg p-6 sm:p-8 shadow-[0_0_60px_rgba(0,0,0,0.95)] border ${
                 inspectedDocument.medium === 'terminal' || inspectedDocument.medium === 'medical_display'
                   ? 'bg-[#05110d] border-[#1f6b52]'
                   : inspectedDocument.medium === 'metal_plate' || inspectedDocument.medium === 'electrical_panel'
@@ -446,31 +446,35 @@ export const GameHUD: React.FC = () => {
                   closeDocument();
                   pointerLockManager.requestLock();
                 }}
-                className="absolute top-4 right-4 text-[#777] hover:text-[#C9C9C9] cursor-pointer"
+                className="absolute top-4 right-4 z-10 text-[#777] hover:text-[#C9C9C9] cursor-pointer"
+                aria-label="Close Document"
               >
                 <X className="w-5 h-5" />
               </button>
 
-              <div className="flex items-center justify-between gap-2 mb-1 pr-8">
-                <span className="font-cinzel text-[10px] tracking-[0.3em] text-[#A00000] uppercase">
-                  {inspectedDocument.subtitle}
-                </span>
-                {inspectedDocument.category === 'optional_hint' && (
-                  <span className="px-2 py-0.5 bg-[#12222b] border border-[#3e6b82] text-[9px] font-cinzel tracking-[0.2em] text-[#8fd0ee] uppercase">
-                    OPTIONAL HINT
+              <div className="mobile-modal-header">
+                <div className="flex items-center justify-between gap-2 mb-1 pr-8">
+                  <span className="font-cinzel text-[10px] tracking-[0.3em] text-[#A00000] uppercase">
+                    {inspectedDocument.subtitle}
                   </span>
-                )}
+                  {inspectedDocument.category === 'optional_hint' && (
+                    <span className="px-2 py-0.5 bg-[#12222b] border border-[#3e6b82] text-[9px] font-cinzel tracking-[0.2em] text-[#8fd0ee] uppercase">
+                      OPTIONAL HINT
+                    </span>
+                  )}
+                </div>
+                <h3
+                  className={`text-lg sm:text-xl tracking-[0.14em] mb-5 border-b pb-3 pr-8 ${
+                    inspectedDocument.medium === 'terminal' || inspectedDocument.medium === 'medical_display'
+                      ? 'font-mono text-[#52e0a8] border-[#194a39]'
+                      : 'font-cinzel text-[#d9d2c5] border-[#25201c]'
+                  }`}
+                >
+                  {inspectedDocument.title}
+                </h3>
               </div>
-              <h3
-                className={`text-lg sm:text-xl tracking-[0.14em] mb-5 border-b pb-3 ${
-                  inspectedDocument.medium === 'terminal' || inspectedDocument.medium === 'medical_display'
-                    ? 'font-mono text-[#52e0a8] border-[#194a39]'
-                    : 'font-cinzel text-[#d9d2c5] border-[#25201c]'
-                }`}
-              >
-                {inspectedDocument.title}
-              </h3>
 
+              <div className="mobile-modal-body">
               {/* Visual Sketch for Children's Crayon Drawings (Room 04) */}
               {inspectedDocument.medium === 'child_drawing' && (
                 <div className="mb-5 bg-[#c9bfa8] p-3 border border-[#6e6452]">
@@ -492,8 +496,8 @@ export const GameHUD: React.FC = () => {
 
               {/* Special Haunted Polaroid Photograph Visualization */}
               {inspectedDocument.type === 'photo' && (
-                <div className="mb-5 bg-[#e6e1d5] p-3 pb-8 shadow-inner">
-                  <div className="relative w-full h-56 bg-[#101413] overflow-hidden flex items-center justify-center">
+                <div className="mobile-polaroid-frame mb-5 bg-[#e6e1d5] p-3 pb-8 shadow-inner">
+                  <div className="mobile-polaroid-viewport relative w-full h-56 bg-[#101413] overflow-hidden flex items-center justify-center">
                     {/* Empty hospital corridor perspective lines */}
                     <svg viewBox="0 0 400 240" className="w-full h-full">
                       <rect width="400" height="240" fill="#0c100f" />
@@ -536,8 +540,9 @@ export const GameHUD: React.FC = () => {
                   ? 'The photograph has changed. The door at the end of the empty corridor is now wide open, and fresh red handwriting has appeared across the print.'
                   : inspectedDocument.content}
               </p>
+              </div>
 
-              <div className="mt-6 pt-4 border-t border-[#25201c] flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div className="mobile-modal-footer mt-6 pt-4 border-t border-[#25201c] flex flex-col sm:flex-row items-center justify-between gap-3">
                 <span className="font-cinzel text-[10px] tracking-[0.26em] text-[#8a8278] uppercase">
                   {showMobileUI ? 'TAP CLOSE TO CONTINUE' : 'PRESS ENTER OR ESC TO CLOSE'}
                 </span>
