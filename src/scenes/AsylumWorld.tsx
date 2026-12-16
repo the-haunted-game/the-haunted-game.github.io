@@ -7,7 +7,7 @@ import { DustParticles } from '../components/Interactions/InteractiveProps';
 import { TenRoomsWorld } from './TenRoomsWorld';
 import { textureGenerator } from '../systems/TextureGenerator';
 import { lightingController } from '../systems/LightingController';
-import { mobileInputController } from '../systems/MobileInputController';
+import { isMobileDevice, mobileInputController } from '../systems/MobileInputController';
 
 /** Darker Cinematic Atmospheric Fog, Dim Room Lighting & External Thunderstorm Lightning Flash */
 const CinematicAtmosphere: React.FC = () => {
@@ -81,8 +81,7 @@ const AdaptivePerformanceGuard: React.FC = () => {
 
 export const AsylumWorld: React.FC = () => {
   const quality = useGameStore((s) => s.settings.graphicsQuality);
-  const isMobile =
-    typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const isMobile = useMemo(() => isMobileDevice(), []);
 
   useEffect(() => {
     // Default mobile devices to LOW quality for immediate 45-60 FPS stability
@@ -120,7 +119,7 @@ export const AsylumWorld: React.FC = () => {
           antialias: !isMobile && quality === 'high',
           powerPreference: 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 0.88,
+          toneMappingExposure: isMobile ? 1.06 : 0.88,
         }}
       >
         <CinematicAtmosphere />

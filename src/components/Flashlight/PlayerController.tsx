@@ -14,7 +14,7 @@ import { ringTVController } from '../../systems/RingTVController';
 import { elevatorController } from '../../systems/ElevatorController';
 import { jumpScareManager } from '../../systems/JumpScareManager';
 import { pointerLockManager } from '../../systems/PointerLockManager';
-import { detectTouchDevice, mobileInputController } from '../../systems/MobileInputController';
+import { detectTouchDevice, isMobileDevice, mobileInputController } from '../../systems/MobileInputController';
 import { RoomId } from '../../types/horror';
 
 const WALK_SPEED = 3.2;
@@ -44,6 +44,7 @@ export const PlayerController: React.FC = () => {
   const smoothLookVel = useRef({ yaw: 0, pitch: 0 });
   const currentVel = useRef({ x: 0, z: 0 });
   const isTouchDeviceRef = useRef(detectTouchDevice());
+  const isMobileRef = useRef(isMobileDevice());
 
   useEffect(() => {
     scene.add(flashTargetRef.current);
@@ -403,9 +404,11 @@ export const PlayerController: React.FC = () => {
         );
         targetPosVec.current.copy(camera.position).addScaledVector(lookDirVec.current, 10);
         flashTargetRef.current.position.copy(targetPosVec.current);
+        flashTargetRef.current.updateMatrixWorld();
         flashlightRef.current.target = flashTargetRef.current;
+        const baseIntensity = isMobileRef.current ? 38.0 : 19.0;
         flashlightRef.current.intensity = state.flashlightOn
-          ? 19.0 * state.settings.flashlightSensitivity
+          ? baseIntensity * state.settings.flashlightSensitivity
           : 0;
       }
       return;
@@ -533,20 +536,23 @@ export const PlayerController: React.FC = () => {
       );
       targetPosVec.current.copy(camera.position).addScaledVector(lookDirVec.current, 10);
       flashTargetRef.current.position.copy(targetPosVec.current);
+      flashTargetRef.current.updateMatrixWorld();
       flashlightRef.current.target = flashTargetRef.current;
 
       const nowPerf = performance.now();
       const torchMult =
         torchDisturbanceController.getIntensityMultiplier(nowPerf, state.settings.reducedFlashing) *
         ringTVController.getPostFlickerMultiplier(nowPerf, state.settings.reducedFlashing);
+      const isMobile = isMobileRef.current;
       flashlightRef.current.intensity = state.flashlightOn
-        ? 19.0 * state.settings.flashlightSensitivity * torchMult
+        ? (isMobile ? 38.0 : 19.0) * state.settings.flashlightSensitivity * torchMult
         : 0;
       if (fillLightRef.current) {
         fillLightRef.current.position.copy(camera.position);
         const darkRoomFill = ringTVController.isDarkeningRoom() ? 0.04 : 0.18;
+        const fillBoost = isMobile ? 1.15 : 0.47;
         fillLightRef.current.intensity = state.flashlightOn
-          ? darkRoomFill + 0.47 * torchMult
+          ? darkRoomFill + fillBoost * torchMult
           : darkRoomFill;
       }
     }
@@ -614,23 +620,30 @@ export const PlayerController: React.FC = () => {
     }
   });
 
-  const castShadow = useGameStore((s) => s.settings.graphicsQuality !== 'low');
+  const isMobile = isMobileRef.current;
+  const castShadow = useGameStore((s) => !isMobile && s.settings.graphicsQuality !== 'low');
 
   return (
     <>
       <spotLight
         ref={flashlightRef}
-        color="#eef4ee"
-        intensity={15.5}
-        distance={28}
-        angle={0.55}
-        penumbra={0.6}
-        decay={1.45}
+        color={isMobile ? '#f2f7f2' : '#eef4ee'}
+        intensity={isMobile ? 38.0 : 15.5}
+        distance={isMobile ? 32 : 28}
+        angle={isMobile ? 0.62 : 0.55}
+        penumbra={isMobile ? 0.52 : 0.6}
+        decay={isMobile ? 1.12 : 1.45}
         castShadow={castShadow}
         shadow-mapSize-width={512}
         shadow-mapSize-height={512}
       />
-      <pointLight ref={fillLightRef} color="#8ba09e" intensity={0.85} distance={6.5} decay={2} />
+      <pointLight
+        ref={fillLightRef}
+        color="#8ba09e"
+        intensity={0.85}
+        distance={isMobile ? 8.0 : 6.5}
+        decay={isMobile ? 1.6 : 2}
+      />
     </>
   );
 };
