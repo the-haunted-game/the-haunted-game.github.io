@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { RotateCcw, Home, Film, X } from 'lucide-react';
 import { useGameStore, playerRuntime } from '../../store/gameStore';
@@ -7,6 +7,7 @@ import { horrorDirector } from '../../systems/HorrorDirector';
 import { audioSystem } from '../../systems/AudioSystem';
 import { horrorAudioManager } from '../../systems/HorrorAudioManager';
 import { pointerLockManager } from '../../systems/PointerLockManager';
+import { mobileOrientationManager } from '../../systems/MobileOrientationManager';
 
 export const EndingScreen: React.FC = () => {
   const stats = useGameStore((s) => s.stats);
@@ -17,6 +18,11 @@ export const EndingScreen: React.FC = () => {
 
   const [step, setStep] = useState<'line1' | 'line2' | 'end'>('line1');
   const [showCredits, setShowCredits] = useState(false);
+  const orientation = useSyncExternalStore(
+    mobileOrientationManager.subscribe,
+    mobileOrientationManager.getSnapshot
+  );
+  const isMobileLandscape = orientation.isMobile && orientation.actualOrientation === 'landscape';
 
   // Exact requested cinematic reveal sequence:
   // "YOU FOUND THE WAY OUT." -> Pause -> "BUT SOMETHING FOLLOWED YOU HOME." -> THE HAUNTED / THE END
@@ -151,44 +157,50 @@ export const EndingScreen: React.FC = () => {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setShowCredits(false)}
-            className="mobile-modal-backdrop fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
+            className={`${
+              isMobileLandscape ? 'mobile-landscape-backdrop p-2' : 'p-4'
+            } fixed inset-0 z-50 bg-black/90 flex items-center justify-center`}
           >
             <motion.div
               initial={{ scale: 0.94, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.94, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="mobile-modal-scroll-card relative w-full max-w-md bg-[#09090a] border border-[#2b1515] p-7 text-center"
+              className={`relative w-full bg-[#09090a] border border-[#2b1515] text-center ${
+                isMobileLandscape
+                  ? 'max-w-[min(92vw,680px)] max-h-[calc(100dvh-14px)] overflow-hidden p-4'
+                  : 'max-w-md p-7'
+              }`}
             >
               <button
                 onClick={() => setShowCredits(false)}
-                className="absolute top-4 right-4 text-[#777] hover:text-white cursor-pointer"
+                className="absolute top-3 right-3 text-[#777] hover:text-white cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
-              <h3 className="font-creepster text-4xl tracking-[0.16em] text-[#A00000] mb-6">
+              <h3 className={`font-creepster tracking-[0.16em] text-[#A00000] ${isMobileLandscape ? 'text-2xl mb-3' : 'text-4xl mb-6'}`}>
                 CREDITS
               </h3>
-              <div className="space-y-4 font-cinzel text-xs tracking-[0.18em] text-[#aaa]">
+              <div className={`${isMobileLandscape ? 'grid grid-cols-2 gap-3 text-[10px]' : 'space-y-4 text-xs'} font-cinzel tracking-[0.16em] text-[#aaa]`}>
                 <div>
-                  <div className="text-[10px] text-[#666] uppercase">GAME &amp; DIRECTION</div>
+                  <div className="text-[9px] text-[#666] uppercase">GAME &amp; DIRECTION</div>
                   <div className="text-[#C9C9C9] mt-0.5">THE HAUNTED — 13-ROOM EDITION</div>
                 </div>
                 <div>
-                  <div className="text-[10px] text-[#666] uppercase">EXPERIENCE &amp; ATMOSPHERE</div>
+                  <div className="text-[9px] text-[#666] uppercase">EXPERIENCE &amp; ATMOSPHERE</div>
                   <div className="text-[#C9C9C9] mt-0.5">THE HAUNTED — PSYCHOLOGICAL HORROR</div>
                 </div>
                 <div>
-                  <div className="text-[10px] text-[#666] uppercase">SPATIAL HORROR AUDIO</div>
+                  <div className="text-[9px] text-[#666] uppercase">SPATIAL HORROR AUDIO</div>
                   <div className="text-[#C9C9C9] mt-0.5">3D SPATIAL SOUND DESIGN • 13 CHAPTERS</div>
                 </div>
-                <div>
-                  <div className="text-[10px] text-[#666] uppercase">THE 13 ROOMS</div>
+                <div className={isMobileLandscape ? 'col-span-2' : ''}>
+                  <div className="text-[9px] text-[#666] uppercase">THE 13 ROOMS</div>
                   <div className="text-[#C9C9C9] mt-0.5 leading-relaxed">
                     RECEPTION • WARD • MIRROR ROOM • NURSERY • OPERATING ROOM • BASEMENT • MORGUE • THE RING • CHAPEL • ARCHIVE • THE CONJURING: MISS ME • FINAL CORRIDOR • THE CURSE
                   </div>
                 </div>
-                <div className="pt-3 border-t border-[#221a1a] text-[10px] tracking-[0.22em] text-[#6a6460]">
+                <div className={`${isMobileLandscape ? 'col-span-2 pt-2' : 'pt-3'} border-t border-[#221a1a] text-[10px] tracking-[0.22em] text-[#6a6460]`}>
                   © 2026 Deepak Aruldoss. All Rights Reserved.
                 </div>
               </div>

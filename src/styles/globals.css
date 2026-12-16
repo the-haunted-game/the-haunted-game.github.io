@@ -111,95 +111,13 @@
   background: #a00000;
 }
 
-/* Mobile-only responsive modal height, safe-area padding & touch scrolling.
-   Strictly isolated to coarse/non-hover touch devices — zero effect on desktop. */
-@media (pointer: coarse), (hover: none) {
-  .mobile-modal-backdrop {
-    overscroll-behavior: contain;
-    touch-action: none;
-    padding: max(0.75rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right))
-      max(0.75rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
-  }
-
-  .mobile-modal-card {
-    display: flex;
-    flex-direction: column;
-    max-height: calc(100vh - 24px);
-    max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-    overflow: hidden;
-  }
-
-  .mobile-modal-header,
-  .mobile-modal-footer {
-    flex-shrink: 0;
-  }
-
-  .mobile-modal-body,
-  .mobile-modal-scroll {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    touch-action: pan-y;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .mobile-modal-scroll-card {
-    max-height: calc(100vh - 24px);
-    max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-    overflow-y: auto;
-    touch-action: pan-y;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-  }
-}
-
-/* Mobile Landscape specific modal sizing & proportional image scaling */
+/* Mobile-only safe-area modal backdrop isolation — zero effect on desktop.
+   No modal scrollbars on mobile Landscape: all modals adapt via compact multi-column/tabbed layouts. */
 @media (orientation: landscape) and (max-height: 560px) and (pointer: coarse),
   (orientation: landscape) and (max-height: 560px) and (hover: none) {
-  .mobile-modal-backdrop {
-    padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
-      max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
-  }
-
-  .mobile-modal-card {
-    max-height: calc(100vh - 16px);
-    max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-    padding: 0.875rem 1.125rem;
-  }
-
-  .mobile-modal-card.mobile-modal-puzzle {
-    max-width: min(36rem, 92vw);
-  }
-
-  .mobile-modal-card.mobile-modal-document {
-    max-width: min(38rem, 92vw);
-  }
-
-  .mobile-modal-body {
-    padding-right: 0.25rem;
-  }
-
-  .mobile-modal-footer {
-    margin-top: 0.625rem;
-    padding-top: 0.625rem;
-  }
-
-  .mobile-polaroid-frame {
-    padding: 0.5rem 0.5rem 1rem;
-    margin-bottom: 0.75rem;
-  }
-
-  .mobile-polaroid-viewport {
-    height: auto;
-    aspect-ratio: 5 / 3;
-    max-height: 44vh;
-    max-height: 44dvh;
-  }
-
-  .mobile-modal-scroll-card {
-    max-height: calc(100vh - 16px);
-    max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-    padding: 1rem 1.25rem;
+  .mobile-landscape-backdrop {
+    padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+      max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    overflow: hidden;
   }
 }

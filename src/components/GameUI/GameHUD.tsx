@@ -418,7 +418,9 @@ export const GameHUD: React.FC = () => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="mobile-modal-backdrop pointer-events-auto fixed inset-0 z-40 bg-black/85 flex items-center justify-center p-4"
+            className={`${
+              isMobileLandscape ? 'mobile-landscape-backdrop p-2' : 'p-4'
+            } pointer-events-auto fixed inset-0 z-40 bg-black/85 flex items-center justify-center`}
             onClick={() => {
               closeDocument();
               pointerLockManager.requestLock();
@@ -429,7 +431,11 @@ export const GameHUD: React.FC = () => {
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className={`mobile-modal-card mobile-modal-document relative w-full max-w-lg p-6 sm:p-8 shadow-[0_0_60px_rgba(0,0,0,0.95)] border ${
+              className={`relative w-full shadow-[0_0_60px_rgba(0,0,0,0.95)] border ${
+                isMobileLandscape
+                  ? 'max-w-[min(94vw,720px)] max-h-[calc(100dvh-14px)] overflow-hidden p-3.5 flex flex-col'
+                  : 'max-w-lg p-6 sm:p-8'
+              } ${
                 inspectedDocument.medium === 'terminal' || inspectedDocument.medium === 'medical_display'
                   ? 'bg-[#05110d] border-[#1f6b52]'
                   : inspectedDocument.medium === 'metal_plate' || inspectedDocument.medium === 'electrical_panel'
@@ -446,116 +452,240 @@ export const GameHUD: React.FC = () => {
                   closeDocument();
                   pointerLockManager.requestLock();
                 }}
-                className="absolute top-4 right-4 z-10 text-[#777] hover:text-[#C9C9C9] cursor-pointer"
+                className={`absolute ${isMobileLandscape ? 'top-2.5 right-3' : 'top-4 right-4'} z-10 text-[#777] hover:text-[#C9C9C9] cursor-pointer`}
                 aria-label="Close Document"
               >
                 <X className="w-5 h-5" />
               </button>
 
-              <div className="mobile-modal-header">
-                <div className="flex items-center justify-between gap-2 mb-1 pr-8">
-                  <span className="font-cinzel text-[10px] tracking-[0.3em] text-[#A00000] uppercase">
-                    {inspectedDocument.subtitle}
-                  </span>
-                  {inspectedDocument.category === 'optional_hint' && (
-                    <span className="px-2 py-0.5 bg-[#12222b] border border-[#3e6b82] text-[9px] font-cinzel tracking-[0.2em] text-[#8fd0ee] uppercase">
-                      OPTIONAL HINT
-                    </span>
-                  )}
-                </div>
-                <h3
-                  className={`text-lg sm:text-xl tracking-[0.14em] mb-5 border-b pb-3 pr-8 ${
-                    inspectedDocument.medium === 'terminal' || inspectedDocument.medium === 'medical_display'
-                      ? 'font-mono text-[#52e0a8] border-[#194a39]'
-                      : 'font-cinzel text-[#d9d2c5] border-[#25201c]'
-                  }`}
-                >
-                  {inspectedDocument.title}
-                </h3>
-              </div>
-
-              <div className="mobile-modal-body">
-              {/* Visual Sketch for Children's Crayon Drawings (Room 04) */}
-              {inspectedDocument.medium === 'child_drawing' && (
-                <div className="mb-5 bg-[#c9bfa8] p-3 border border-[#6e6452]">
-                  <svg viewBox="0 0 360 110" className="w-full h-24">
-                    <rect x="8" y="8" width="104" height="94" fill="#d9d1be" stroke="#443b30" strokeWidth="2" />
-                    <circle cx="60" cy="46" r="16" fill="#d4a024" />
-                    <text x="60" y="92" textAnchor="middle" fill="#3a2f24" fontSize="11" fontWeight="bold">1. SUN</text>
-
-                    <rect x="128" y="8" width="104" height="94" fill="#cfc7b4" stroke="#443b30" strokeWidth="2" />
-                    <polygon points="168,80 180,26 196,80" fill="#181615" />
-                    <text x="180" y="92" textAnchor="middle" fill="#3a2f24" fontSize="11" fontWeight="bold">2. SHADOW</text>
-
-                    <rect x="248" y="8" width="104" height="94" fill="#c7bfac" stroke="#443b30" strokeWidth="2" />
-                    <rect x="284" y="24" width="32" height="54" fill="#2a1d14" stroke="#110c09" strokeWidth="2" />
-                    <text x="300" y="92" textAnchor="middle" fill="#3a2f24" fontSize="11" fontWeight="bold">3. DOOR</text>
-                  </svg>
-                </div>
-              )}
-
-              {/* Special Haunted Polaroid Photograph Visualization */}
-              {inspectedDocument.type === 'photo' && (
-                <div className="mobile-polaroid-frame mb-5 bg-[#e6e1d5] p-3 pb-8 shadow-inner">
-                  <div className="mobile-polaroid-viewport relative w-full h-56 bg-[#101413] overflow-hidden flex items-center justify-center">
-                    {/* Empty hospital corridor perspective lines */}
-                    <svg viewBox="0 0 400 240" className="w-full h-full">
-                      <rect width="400" height="240" fill="#0c100f" />
-                      <polygon points="0,0 140,70 140,170 0,240" fill="#181e1c" />
-                      <polygon points="400,0 260,70 260,170 400,240" fill="#181e1c" />
-                      <polygon points="140,170 260,170 400,240 0,240" fill="#131817" />
-                      <rect x="175" y="18" width="50" height="8" fill="#89a89f" opacity="0.7" />
-                      <rect x="184" y="46" width="32" height="5" fill="#89a89f" opacity="0.5" />
-
-                      {/* After 2.6 seconds, eerie scratched writing & open door appear — ZERO ghost figure */}
-                      {inspectedDocument.hauntedRevealed && (
-                        <g>
-                          <rect x="172" y="88" width="56" height="82" fill="#040505" stroke="#451010" strokeWidth="2" />
-                          <text
-                            x="200"
-                            y="214"
-                            textAnchor="middle"
-                            fill="#a00000"
-                            fontSize="20"
-                            fontFamily="Creepster, cursive"
-                            letterSpacing="3"
-                          >
-                            YOU ARE NOT ALONE
-                          </text>
-                        </g>
-                      )}
-                    </svg>
+              {isMobileLandscape ? (
+                <>
+                  {/* Compact Mobile Landscape Header */}
+                  <div className="flex items-center justify-between gap-2 pr-8 pb-2 mb-2.5 border-b border-[#25201c] shrink-0">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-cinzel text-[9px] tracking-[0.26em] text-[#A00000] uppercase truncate">
+                          {inspectedDocument.subtitle}
+                        </span>
+                        {inspectedDocument.category === 'optional_hint' && (
+                          <span className="px-1.5 py-0.5 bg-[#12222b] border border-[#3e6b82] text-[8px] font-cinzel tracking-[0.16em] text-[#8fd0ee] uppercase shrink-0">
+                            OPTIONAL HINT
+                          </span>
+                        )}
+                      </div>
+                      <h3
+                        className={`text-sm tracking-[0.12em] truncate ${
+                          inspectedDocument.medium === 'terminal' || inspectedDocument.medium === 'medical_display'
+                            ? 'font-mono text-[#52e0a8]'
+                            : 'font-cinzel text-[#d9d2c5]'
+                        }`}
+                      >
+                        {inspectedDocument.title}
+                      </h3>
+                    </div>
                   </div>
-                </div>
+
+                  {/* Zero-Scroll Mobile Landscape Body: Side-by-side for Photo/Drawing, wide compact for Text */}
+                  {inspectedDocument.type === 'photo' || inspectedDocument.medium === 'child_drawing' ? (
+                    <div className="flex items-center gap-4 flex-1 min-h-0">
+                      <div className="w-[46%] shrink-0 flex items-center justify-center">
+                        {inspectedDocument.type === 'photo' ? (
+                          <div className="w-full bg-[#e6e1d5] p-2 pb-4 shadow-inner">
+                            <div className="relative w-full aspect-[5/3] max-h-[calc(100dvh-118px)] bg-[#101413] overflow-hidden flex items-center justify-center">
+                              <svg viewBox="0 0 400 240" preserveAspectRatio="xMidYMid meet" className="w-full h-full">
+                                <rect width="400" height="240" fill="#0c100f" />
+                                <polygon points="0,0 140,70 140,170 0,240" fill="#181e1c" />
+                                <polygon points="400,0 260,70 260,170 400,240" fill="#181e1c" />
+                                <polygon points="140,170 260,170 400,240 0,240" fill="#131817" />
+                                <rect x="175" y="18" width="50" height="8" fill="#89a89f" opacity="0.7" />
+                                <rect x="184" y="46" width="32" height="5" fill="#89a89f" opacity="0.5" />
+                                {inspectedDocument.hauntedRevealed && (
+                                  <g>
+                                    <rect x="172" y="88" width="56" height="82" fill="#040505" stroke="#451010" strokeWidth="2" />
+                                    <text
+                                      x="200"
+                                      y="214"
+                                      textAnchor="middle"
+                                      fill="#a00000"
+                                      fontSize="20"
+                                      fontFamily="Creepster, cursive"
+                                      letterSpacing="3"
+                                    >
+                                      YOU ARE NOT ALONE
+                                    </text>
+                                  </g>
+                                )}
+                              </svg>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="w-full bg-[#c9bfa8] p-2 border border-[#6e6452]">
+                            <svg viewBox="0 0 360 110" preserveAspectRatio="xMidYMid meet" className="w-full h-auto max-h-[calc(100dvh-120px)]">
+                              <rect x="8" y="8" width="104" height="94" fill="#d9d1be" stroke="#443b30" strokeWidth="2" />
+                              <circle cx="60" cy="46" r="16" fill="#d4a024" />
+                              <text x="60" y="92" textAnchor="middle" fill="#3a2f24" fontSize="11" fontWeight="bold">1. SUN</text>
+                              <rect x="128" y="8" width="104" height="94" fill="#cfc7b4" stroke="#443b30" strokeWidth="2" />
+                              <polygon points="168,80 180,26 196,80" fill="#181615" />
+                              <text x="180" y="92" textAnchor="middle" fill="#3a2f24" fontSize="11" fontWeight="bold">2. SHADOW</text>
+                              <rect x="248" y="8" width="104" height="94" fill="#c7bfac" stroke="#443b30" strokeWidth="2" />
+                              <rect x="284" y="24" width="32" height="54" fill="#2a1d14" stroke="#110c09" strokeWidth="2" />
+                              <text x="300" y="92" textAnchor="middle" fill="#3a2f24" fontSize="11" fontWeight="bold">3. DOOR</text>
+                            </svg>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex-1 min-w-0 flex flex-col justify-between gap-3 h-full">
+                        <p className="font-inter text-xs leading-snug text-[#d8d2c6] whitespace-pre-wrap tabular-nums">
+                          {inspectedDocument.hauntedRevealed
+                            ? 'The photograph has changed. The door at the end of the empty corridor is now wide open, and fresh red handwriting has appeared across the print.'
+                            : inspectedDocument.content}
+                        </p>
+                        <div className="pt-2 border-t border-[#25201c] flex items-center justify-end">
+                          <button
+                            onClick={() => {
+                              closeDocument();
+                              pointerLockManager.requestLock();
+                            }}
+                            className="px-4 py-1.5 border border-[#650000] text-[11px] font-cinzel tracking-[0.22em] text-[#C9C9C9] active:bg-[#650000]/40 uppercase cursor-pointer"
+                          >
+                            CLOSE
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <p
+                        className={`text-[11px] leading-snug whitespace-pre-wrap tabular-nums flex-1 ${
+                          inspectedDocument.medium === 'terminal' || inspectedDocument.medium === 'medical_display'
+                            ? 'font-mono text-[#c4f2df] tracking-wide'
+                            : 'font-inter text-[#d8d2c6]'
+                        }`}
+                      >
+                        {inspectedDocument.content}
+                      </p>
+                      <div className="mt-2.5 pt-2 border-t border-[#25201c] flex items-center justify-between gap-2 shrink-0">
+                        <span className="font-cinzel text-[9px] tracking-[0.22em] text-[#8a8278] uppercase">
+                          TAP CLOSE TO CONTINUE
+                        </span>
+                        <button
+                          onClick={() => {
+                            closeDocument();
+                            pointerLockManager.requestLock();
+                          }}
+                          className="px-4 py-1.5 border border-[#650000] text-[11px] font-cinzel tracking-[0.22em] text-[#C9C9C9] active:bg-[#650000]/40 uppercase cursor-pointer"
+                        >
+                          CLOSE
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-2 mb-1 pr-8">
+                    <span className="font-cinzel text-[10px] tracking-[0.3em] text-[#A00000] uppercase">
+                      {inspectedDocument.subtitle}
+                    </span>
+                    {inspectedDocument.category === 'optional_hint' && (
+                      <span className="px-2 py-0.5 bg-[#12222b] border border-[#3e6b82] text-[9px] font-cinzel tracking-[0.2em] text-[#8fd0ee] uppercase">
+                        OPTIONAL HINT
+                      </span>
+                    )}
+                  </div>
+                  <h3
+                    className={`text-lg sm:text-xl tracking-[0.14em] mb-5 border-b pb-3 ${
+                      inspectedDocument.medium === 'terminal' || inspectedDocument.medium === 'medical_display'
+                        ? 'font-mono text-[#52e0a8] border-[#194a39]'
+                        : 'font-cinzel text-[#d9d2c5] border-[#25201c]'
+                    }`}
+                  >
+                    {inspectedDocument.title}
+                  </h3>
+
+                  {/* Visual Sketch for Children's Crayon Drawings (Room 04) */}
+                  {inspectedDocument.medium === 'child_drawing' && (
+                    <div className="mb-5 bg-[#c9bfa8] p-3 border border-[#6e6452]">
+                      <svg viewBox="0 0 360 110" className="w-full h-24">
+                        <rect x="8" y="8" width="104" height="94" fill="#d9d1be" stroke="#443b30" strokeWidth="2" />
+                        <circle cx="60" cy="46" r="16" fill="#d4a024" />
+                        <text x="60" y="92" textAnchor="middle" fill="#3a2f24" fontSize="11" fontWeight="bold">1. SUN</text>
+
+                        <rect x="128" y="8" width="104" height="94" fill="#cfc7b4" stroke="#443b30" strokeWidth="2" />
+                        <polygon points="168,80 180,26 196,80" fill="#181615" />
+                        <text x="180" y="92" textAnchor="middle" fill="#3a2f24" fontSize="11" fontWeight="bold">2. SHADOW</text>
+
+                        <rect x="248" y="8" width="104" height="94" fill="#c7bfac" stroke="#443b30" strokeWidth="2" />
+                        <rect x="284" y="24" width="32" height="54" fill="#2a1d14" stroke="#110c09" strokeWidth="2" />
+                        <text x="300" y="92" textAnchor="middle" fill="#3a2f24" fontSize="11" fontWeight="bold">3. DOOR</text>
+                      </svg>
+                    </div>
+                  )}
+
+                  {/* Special Haunted Polaroid Photograph Visualization */}
+                  {inspectedDocument.type === 'photo' && (
+                    <div className="mb-5 bg-[#e6e1d5] p-3 pb-8 shadow-inner">
+                      <div className="relative w-full h-56 bg-[#101413] overflow-hidden flex items-center justify-center">
+                        {/* Empty hospital corridor perspective lines */}
+                        <svg viewBox="0 0 400 240" className="w-full h-full">
+                          <rect width="400" height="240" fill="#0c100f" />
+                          <polygon points="0,0 140,70 140,170 0,240" fill="#181e1c" />
+                          <polygon points="400,0 260,70 260,170 400,240" fill="#181e1c" />
+                          <polygon points="140,170 260,170 400,240 0,240" fill="#131817" />
+                          <rect x="175" y="18" width="50" height="8" fill="#89a89f" opacity="0.7" />
+                          <rect x="184" y="46" width="32" height="5" fill="#89a89f" opacity="0.5" />
+
+                          {/* After 2.6 seconds, eerie scratched writing & open door appear — ZERO ghost figure */}
+                          {inspectedDocument.hauntedRevealed && (
+                            <g>
+                              <rect x="172" y="88" width="56" height="82" fill="#040505" stroke="#451010" strokeWidth="2" />
+                              <text
+                                x="200"
+                                y="214"
+                                textAnchor="middle"
+                                fill="#a00000"
+                                fontSize="20"
+                                fontFamily="Creepster, cursive"
+                                letterSpacing="3"
+                              >
+                                YOU ARE NOT ALONE
+                              </text>
+                            </g>
+                          )}
+                        </svg>
+                      </div>
+                    </div>
+                  )}
+
+                  <p
+                    className={`text-sm leading-relaxed whitespace-pre-wrap tabular-nums ${
+                      inspectedDocument.medium === 'terminal' || inspectedDocument.medium === 'medical_display'
+                        ? 'font-mono text-[#c4f2df] tracking-wide'
+                        : 'font-inter text-[#d8d2c6]'
+                    }`}
+                  >
+                    {inspectedDocument.hauntedRevealed
+                      ? 'The photograph has changed. The door at the end of the empty corridor is now wide open, and fresh red handwriting has appeared across the print.'
+                      : inspectedDocument.content}
+                  </p>
+
+                  <div className="mt-6 pt-4 border-t border-[#25201c] flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <span className="font-cinzel text-[10px] tracking-[0.26em] text-[#8a8278] uppercase">
+                      {showMobileUI ? 'TAP CLOSE TO CONTINUE' : 'PRESS ENTER OR ESC TO CLOSE'}
+                    </span>
+                    <button
+                      onClick={() => {
+                        closeDocument();
+                        pointerLockManager.requestLock();
+                      }}
+                      className="px-4 py-2 border border-[#650000] text-xs font-cinzel tracking-[0.25em] text-[#C9C9C9] hover:bg-[#650000]/40 uppercase cursor-pointer"
+                    >
+                      CLOSE
+                    </button>
+                  </div>
+                </>
               )}
-
-              <p
-                className={`text-sm leading-relaxed whitespace-pre-wrap tabular-nums ${
-                  inspectedDocument.medium === 'terminal' || inspectedDocument.medium === 'medical_display'
-                    ? 'font-mono text-[#c4f2df] tracking-wide'
-                    : 'font-inter text-[#d8d2c6]'
-                }`}
-              >
-                {inspectedDocument.hauntedRevealed
-                  ? 'The photograph has changed. The door at the end of the empty corridor is now wide open, and fresh red handwriting has appeared across the print.'
-                  : inspectedDocument.content}
-              </p>
-              </div>
-
-              <div className="mobile-modal-footer mt-6 pt-4 border-t border-[#25201c] flex flex-col sm:flex-row items-center justify-between gap-3">
-                <span className="font-cinzel text-[10px] tracking-[0.26em] text-[#8a8278] uppercase">
-                  {showMobileUI ? 'TAP CLOSE TO CONTINUE' : 'PRESS ENTER OR ESC TO CLOSE'}
-                </span>
-                <button
-                  onClick={() => {
-                    closeDocument();
-                    pointerLockManager.requestLock();
-                  }}
-                  className="px-4 py-2 border border-[#650000] text-xs font-cinzel tracking-[0.25em] text-[#C9C9C9] hover:bg-[#650000]/40 uppercase cursor-pointer"
-                >
-                  CLOSE
-                </button>
-              </div>
             </motion.div>
           </motion.div>
         )}
