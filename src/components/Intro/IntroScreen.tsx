@@ -7,6 +7,8 @@ import { audioSystem } from '../../systems/AudioSystem';
 import { horrorDirector } from '../../systems/HorrorDirector';
 import { horrorAudioManager } from '../../systems/HorrorAudioManager';
 import { pointerLockManager } from '../../systems/PointerLockManager';
+import { isMobileDevice } from '../../systems/MobileInputController';
+import { mobileOrientationManager } from '../../systems/MobileOrientationManager';
 
 export const IntroScreen: React.FC = () => {
   const setPhase = useGameStore((s) => s.setPhase);
@@ -51,6 +53,11 @@ export const IntroScreen: React.FC = () => {
 
     // Synchronously request Pointer Lock inside the actual user click gesture!
     pointerLockManager.requestLock(true);
+
+    // On mobile devices, default gameplay to Landscape orientation inside the user gesture
+    if (isMobileDevice()) {
+      void mobileOrientationManager.requestOrientation('landscape', { tryFullscreen: true });
+    }
 
     // Synchronously unlock & resume Web Audio inside Start Game click gesture (desktop + Android Chrome)
     horrorAudioManager.attachUserGestureUnlock();

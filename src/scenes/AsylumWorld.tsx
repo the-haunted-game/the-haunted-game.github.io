@@ -79,6 +79,66 @@ const AdaptivePerformanceGuard: React.FC = () => {
   return null;
 };
 
+/**
+ * Mobile-Only Viewport & Camera Orientation Sync:
+ * Recalculates renderer dimensions, camera aspect ratio, and orientation-appropriate FOV
+ * immediately when a mobile device rotates or switches orientation, without reloading or
+ * resetting player state. Completely inert on desktop devices.
+ */
+const MobileViewportSync: React.FC<{ isMobile: boolean }> = ({ isMobile }) => {
+  const { camera, gl } = useThree();
+
+  useEffect(() => {
+    if (!isMobile || typeof window === 'undefined') return;
+
+    let settleTimer: number | null = null;
+
+    const syncViewport = () => {
+      const w = Math.max(1, Math.round(window.visualViewport?.width ?? window.innerWidth));
+      const h = Math.max(1, Math.round(window.visualViewport?.height ?? window.innerHeight));
+      gl.setSize(w, h, false);
+      if (camera instanceof THREE.PerspectiveCamera) {
+        camera.aspect = w / h;
+        camera.fov = w >= h ? 70 : 76;
+        camera.updateProjectionMatrix();
+      }
+    };
+
+    const onOrientationOrResize = () => {
+      syncViewport();
+      if (settleTimer !== null) window.clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(() => {
+        settleTimer = null;
+        syncViewport();
+      }, 150);
+    };
+
+    syncViewport();
+    window.addEventListener('resize', onOrientationOrResize, { passive: true });
+    window.addEventListener('orientationchange', onOrientationOrResize, { passive: true });
+    window.visualViewport?.addEventListener('resize', onOrientationOrResize, { passive: true });
+    try {
+      screen.orientation?.addEventListener?.('change', onOrientationOrResize);
+    } catch {
+      // Ignore unsupported EventTarget on screen.orientation
+    }
+
+    return () => {
+      if (settleTimer !== null) window.clearTimeout(settleTimer);
+      window.removeEventListener('resize', onOrientationOrResize);
+      window.removeEventListener('orientationchange', onOrientationOrResize);
+      window.visualViewport?.removeEventListener('resize', onOrientationOrResize);
+      try {
+        screen.orientation?.removeEventListener?.('change', onOrientationOrResize);
+      } catch {
+        // Ignore
+      }
+    };
+  }, [isMobile, camera, gl]);
+
+  return null;
+};
+
 export const AsylumWorld: React.FC = () => {
   const quality = useGameStore((s) => s.settings.graphicsQuality);
   const isMobile = useMemo(() => isMobileDevice(), []);
@@ -124,6 +184,7 @@ export const AsylumWorld: React.FC = () => {
       >
         <CinematicAtmosphere />
         <AdaptivePerformanceGuard />
+        {isMobile && <MobileViewportSync isMobile={isMobile} />}
 
         <Suspense fallback={null}>
           <PlayerController />

@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { BookOpen, Flashlight, FlashlightOff, Footprints, Hand, KeyRound } from 'lucide-react';
 import { playerRuntime, useGameStore } from '../../store/gameStore';
 import { audioSystem } from '../../systems/AudioSystem';
 import { mobileInputController } from '../../systems/MobileInputController';
+import { mobileOrientationManager } from '../../systems/MobileOrientationManager';
 
 const IS_DEV = Boolean((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV);
 
@@ -23,6 +24,11 @@ export const MobileControls: React.FC = () => {
 
   const [running, setRunning] = useState(false);
   const [showDebug, setShowDebug] = useState(IS_DEV);
+  const orientation = useSyncExternalStore(
+    mobileOrientationManager.subscribe,
+    mobileOrientationManager.getSnapshot
+  );
+  const isLandscape = orientation.isMobile && orientation.actualOrientation === 'landscape';
 
   const knobRef = useRef<HTMLDivElement>(null);
   const joyRingRef = useRef<HTMLDivElement>(null);
@@ -60,7 +66,10 @@ export const MobileControls: React.FC = () => {
       ro.observe(joyRingRef.current);
     }
 
-    const onViewportChange = () => measureJoystick();
+    const onViewportChange = () => {
+      measureJoystick();
+      window.requestAnimationFrame(() => measureJoystick());
+    };
     const onBlurOrHide = () => {
       mobileInputController.resetAll();
       syncKnobVisual();
@@ -68,6 +77,7 @@ export const MobileControls: React.FC = () => {
 
     window.addEventListener('resize', onViewportChange);
     window.addEventListener('orientationchange', onViewportChange);
+    window.visualViewport?.addEventListener('resize', onViewportChange);
     window.addEventListener('blur', onBlurOrHide);
     document.addEventListener('visibilitychange', onBlurOrHide);
 
@@ -75,6 +85,7 @@ export const MobileControls: React.FC = () => {
       ro?.disconnect();
       window.removeEventListener('resize', onViewportChange);
       window.removeEventListener('orientationchange', onViewportChange);
+      window.visualViewport?.removeEventListener('resize', onViewportChange);
       window.removeEventListener('blur', onBlurOrHide);
       document.removeEventListener('visibilitychange', onBlurOrHide);
       mobileInputController.setStartupFlag('joystickReady', false);
@@ -83,6 +94,13 @@ export const MobileControls: React.FC = () => {
       mobileInputController.resetAll();
     };
   }, [measureJoystick, syncKnobVisual]);
+
+  // Re-measure joystick geometry cleanly whenever mobile orientation switches
+  useLayoutEffect(() => {
+    measureJoystick();
+    const raf = window.requestAnimationFrame(() => measureJoystick());
+    return () => window.cancelAnimationFrame(raf);
+  }, [isLandscape, measureJoystick]);
 
   // Dev-only live diagnostics updater (10Hz text update via DOM ref — zero React re-renders)
   useEffect(() => {
@@ -228,9 +246,11 @@ export const MobileControls: React.FC = () => {
         </div>
       )}
 
-      {/* LEFT 45% SCREEN ZONE: Dedicated Movement Joystick Region (touch-action: none) */}
+      {/* LEFT SCREEN ZONE: Dedicated Movement Joystick Region (touch-action: none) */}
       <div
-        className="pointer-events-auto absolute left-0 top-16 bottom-0 w-[45%] z-10 touch-none"
+        className={`pointer-events-auto absolute left-0 bottom-0 z-10 touch-none ${
+          isLandscape ? 'top-12 w-[42%]' : 'top-16 w-[45%]'
+        }`}
         onPointerDown={handleLeftDown}
         onPointerMove={handleLeftMove}
         onPointerUp={handleLeftEnd}
@@ -240,7 +260,11 @@ export const MobileControls: React.FC = () => {
       >
         <div
           ref={joyRingRef}
-          className="absolute left-5 bottom-6 sm:left-8 sm:bottom-8 w-28 h-28 rounded-full border-2 border-[#666]/65 bg-[#050505]/65 flex items-center justify-center pointer-events-none"
+          className={`absolute rounded-full border-2 border-[#666]/65 bg-[#050505]/65 flex items-center justify-center pointer-events-none ${
+            isLandscape
+              ? 'left-5 bottom-4 w-24 h-24'
+              : 'left-5 bottom-6 sm:left-8 sm:bottom-8 w-28 h-28'
+          }`}
         >
           <div className="absolute top-2 left-1/2 -translate-x-1/2 w-1 h-2 bg-[#777]/55 rounded-full" />
           <div className="absolute bottom-2 left-1/2 -translate-x-1/2 w-1 h-2 bg-[#777]/55 rounded-full" />
@@ -249,16 +273,20 @@ export const MobileControls: React.FC = () => {
           <div className="absolute inset-4 rounded-full border border-[#333]/50 pointer-events-none" />
           <div
             ref={knobRef}
-            className="w-11 h-11 rounded-full bg-[#7a0b0b] border-2 border-[#d92b2b] pointer-events-none will-change-transform"
+            className={`${
+              isLandscape ? 'w-10 h-10' : 'w-11 h-11'
+            } rounded-full bg-[#7a0b0b] border-2 border-[#d92b2b] pointer-events-none will-change-transform`}
             style={{ transform: 'translate3d(0px, 0px, 0px)' }}
           />
         </div>
       </div>
 
-      {/* RIGHT 55% SCREEN ZONE: Dedicated Camera Look & Tap-to-Interact Region (touch-action: none) */}
+      {/* RIGHT SCREEN ZONE: Dedicated Camera Look & Tap-to-Interact Region (touch-action: none) */}
       <div
         ref={cameraZoneRef}
-        className="pointer-events-auto absolute left-[45%] right-0 top-16 bottom-0 z-10 touch-none"
+        className={`pointer-events-auto absolute right-0 bottom-0 z-10 touch-none ${
+          isLandscape ? 'left-[42%] top-12' : 'left-[45%] top-16'
+        }`}
         onPointerDown={handleRightDown}
         onPointerMove={handleRightMove}
         onPointerUp={(e) => handleRightEnd(e, false)}
@@ -269,7 +297,11 @@ export const MobileControls: React.FC = () => {
 
       {/* INTERACTIVE UI CLUSTER: Isolated Touch Targets (z-20, touch-action: manipulation) */}
       <div
-        className="pointer-events-auto absolute right-4 bottom-5 sm:right-8 sm:bottom-8 z-20 flex flex-col items-end gap-3 touch-manipulation"
+        className={`pointer-events-auto absolute z-20 flex flex-col items-end touch-manipulation ${
+          isLandscape
+            ? 'right-4 bottom-4 gap-2'
+            : 'right-4 bottom-5 sm:right-8 sm:bottom-8 gap-3'
+        }`}
         onPointerDown={(e) => e.stopPropagation()}
       >
         {/* Contextual Mobile-Only Interaction Button */}
@@ -280,7 +312,9 @@ export const MobileControls: React.FC = () => {
               e.stopPropagation();
               window.dispatchEvent(new Event('the-haunted-interact'));
             }}
-            className={`flex items-center gap-2.5 px-5 py-3.5 rounded-full font-cinzel text-xs tracking-[0.2em] uppercase active:scale-95 touch-manipulation ${
+            className={`flex items-center gap-2 rounded-full font-cinzel text-xs tracking-[0.2em] uppercase active:scale-95 touch-manipulation ${
+              isLandscape ? 'px-4 py-2.5' : 'px-5 py-3.5'
+            } ${
               interactionPrompt.locked
                 ? 'bg-[#2a1515] border border-[#883333] text-[#d6a0a0]'
                 : 'bg-[#8a0808] border-2 border-[#ff4444] text-white'
@@ -299,7 +333,9 @@ export const MobileControls: React.FC = () => {
               e.stopPropagation();
               setShowJournal(true, 'clues');
             }}
-            className="w-11 h-11 rounded-full border bg-[#0a0a0a]/90 border-[#554422] text-[#d4af37] inline-flex items-center justify-center active:scale-95 touch-manipulation"
+            className={`${
+              isLandscape ? 'w-10 h-10' : 'w-11 h-11'
+            } rounded-full border bg-[#0a0a0a]/90 border-[#554422] text-[#d4af37] inline-flex items-center justify-center active:scale-95 touch-manipulation`}
             aria-label="Open Journal"
           >
             <BookOpen className="w-4 h-4" />
@@ -311,7 +347,9 @@ export const MobileControls: React.FC = () => {
               e.stopPropagation();
               setShowJournal(true, 'rooms');
             }}
-            className="w-11 h-11 rounded-full border bg-[#0a0a0a]/90 border-[#554422] text-[#d4af37] inline-flex items-center justify-center active:scale-95 touch-manipulation"
+            className={`${
+              isLandscape ? 'w-10 h-10' : 'w-11 h-11'
+            } rounded-full border bg-[#0a0a0a]/90 border-[#554422] text-[#d4af37] inline-flex items-center justify-center active:scale-95 touch-manipulation`}
             aria-label="Open Inventory"
           >
             <KeyRound className="w-4 h-4" />
@@ -320,7 +358,9 @@ export const MobileControls: React.FC = () => {
           <button
             type="button"
             onClick={toggleRun}
-            className={`w-11 h-11 rounded-full border inline-flex items-center justify-center active:scale-95 touch-manipulation ${
+            className={`${
+              isLandscape ? 'w-10 h-10' : 'w-11 h-11'
+            } rounded-full border inline-flex items-center justify-center active:scale-95 touch-manipulation ${
               running
                 ? 'bg-[#650000] border-[#cc2222] text-white'
                 : 'bg-[#0a0a0a]/90 border-[#333] text-[#C9C9C9]'
@@ -337,7 +377,9 @@ export const MobileControls: React.FC = () => {
               toggleFlashlight();
               audioSystem.playFlashlightClick();
             }}
-            className={`w-11 h-11 rounded-full border inline-flex items-center justify-center active:scale-95 touch-manipulation ${
+            className={`${
+              isLandscape ? 'w-10 h-10' : 'w-11 h-11'
+            } rounded-full border inline-flex items-center justify-center active:scale-95 touch-manipulation ${
               flashlightOn
                 ? 'bg-[#1c2220] border-[#99aba6] text-[#eef5f2]'
                 : 'bg-[#0a0a0a]/90 border-[#333] text-[#666]'

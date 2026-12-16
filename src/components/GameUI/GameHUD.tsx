@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Award,
@@ -7,6 +7,7 @@ import {
   FlashlightOff,
   KeyRound,
   Pause,
+  RotateCw,
   Volume2,
   VolumeX,
   X,
@@ -15,7 +16,8 @@ import { useGameStore } from '../../store/gameStore';
 import { ROOMS_METADATA } from '../../data/roomsData';
 import { audioSystem } from '../../systems/AudioSystem';
 import { pointerLockManager } from '../../systems/PointerLockManager';
-import { detectTouchDevice } from '../../systems/MobileInputController';
+import { detectTouchDevice, isMobileDevice } from '../../systems/MobileInputController';
+import { mobileOrientationManager } from '../../systems/MobileOrientationManager';
 import { randomHorrorDirector } from '../../systems/RandomHorrorDirector';
 import { horrorAudioManager } from '../../systems/HorrorAudioManager';
 import { MobileControls } from './MobileControls';
@@ -48,8 +50,14 @@ export const GameHUD: React.FC = () => {
   const settings = useGameStore((s) => s.settings);
   const updateSettings = useGameStore((s) => s.updateSettings);
 
-  // Synchronous touch detection so MobileControls mount immediately on first playable frame
+  // Synchronous touch & strict mobile detection (desktop never gets mobile orientation UI)
   const [isTouchDevice] = useState<boolean>(() => detectTouchDevice());
+  const [isMobile] = useState<boolean>(() => isMobileDevice());
+  const orientation = useSyncExternalStore(
+    mobileOrientationManager.subscribe,
+    mobileOrientationManager.getSnapshot
+  );
+  const isMobileLandscape = isMobile && orientation.actualOrientation === 'landscape';
   const [showScareTester, setShowScareTester] = useState(false);
 
   const showMobileUI = isTouchDevice || settings.forceMobileControls;
@@ -99,7 +107,13 @@ export const GameHUD: React.FC = () => {
       )}
 
       {/* Top-Left: Standardized Objective Panel (responsive width, zero backdrop-blur on mobile) */}
-      <div className="absolute top-3 left-3 sm:top-5 sm:left-5 w-[calc(100vw-156px)] max-w-[260px] sm:max-w-none sm:w-80 bg-[#070708]/85 border border-[#221c1c] px-3 py-2 sm:px-3.5 sm:py-2.5">
+      <div
+        className={
+          isMobileLandscape
+            ? 'absolute top-2 left-3 max-w-[270px] bg-[#070708]/85 border border-[#221c1c] px-2.5 py-1.5'
+            : 'absolute top-3 left-3 sm:top-5 sm:left-5 w-[calc(100vw-156px)] max-w-[260px] sm:max-w-none sm:w-80 bg-[#070708]/85 border border-[#221c1c] px-3 py-2 sm:px-3.5 sm:py-2.5'
+        }
+      >
         <div className="flex items-center justify-between gap-2">
           <span className="font-cinzel text-[10px] tracking-[0.26em] text-[#A00000] uppercase">
             STAGE {currentLevel.toString().padStart(2, '0')} / {Object.keys(ROOMS_METADATA).length}
@@ -112,16 +126,24 @@ export const GameHUD: React.FC = () => {
           )}
         </div>
 
-        <div className="font-cinzel text-sm tracking-[0.18em] text-[#e0dcdc] mt-0.5 truncate">
+        <div
+          className={`font-cinzel tracking-[0.18em] text-[#e0dcdc] mt-0.5 truncate ${
+            isMobileLandscape ? 'text-xs' : 'text-sm'
+          }`}
+        >
           {levelInfo.name}
         </div>
 
-        <p className="font-inter text-xs text-[#b5b0a8] mt-1.5 leading-snug">
+        <p
+          className={`font-inter text-[#b5b0a8] leading-snug ${
+            isMobileLandscape ? 'text-[11px] mt-0.5 line-clamp-1' : 'text-xs mt-1.5'
+          }`}
+        >
           {objective}
         </p>
 
         {/* Subtle 4-dot room objective progress bar */}
-        <div className="flex items-center gap-1.5 mt-2">
+        <div className={`flex items-center gap-1.5 ${isMobileLandscape ? 'mt-1.5' : 'mt-2'}`}>
           {(['INVESTIGATION', 'PUZZLE_SOLVING', 'KEY_DISCOVERED', 'NEXT_ROOM'] as const).map(
             (st, idx) => {
               const order = ['INVESTIGATION', 'PUZZLE_SOLVING', 'KEY_DISCOVERED', 'NEXT_ROOM', 'ROOM_COMPLETED'];
@@ -142,14 +164,47 @@ export const GameHUD: React.FC = () => {
       </div>
 
       {/* Top-Right: Uniformly Sized Action Buttons */}
-      <div className="pointer-events-auto absolute top-4 right-4 sm:top-5 sm:right-5 flex items-center gap-2">
+      <div
+        className={`pointer-events-auto absolute flex items-center gap-2 ${
+          isMobileLandscape ? 'top-2 right-3' : 'top-4 right-4 sm:top-5 sm:right-5'
+        }`}
+      >
+        {/* Mobile-Only Orientation Switch Button (NEVER rendered on desktop) */}
+        {isMobile && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              void mobileOrientationManager.toggleOrientation();
+            }}
+            title={
+              orientation.actualOrientation === 'landscape'
+                ? 'Switch to Portrait Mode'
+                : 'Switch to Landscape Mode'
+            }
+            aria-label={
+              orientation.actualOrientation === 'landscape'
+                ? 'Current mode: Landscape. Switch to Portrait'
+                : 'Current mode: Portrait. Switch to Landscape'
+            }
+            className={`${
+              isMobileLandscape ? 'h-8 px-2.5' : 'h-9 px-2.5'
+            } bg-[#080808]/80 border border-[#252525] hover:border-[#650000] active:border-[#A00000] text-[#bbb] hover:text-white font-cinzel text-[10px] tracking-[0.14em] inline-flex items-center gap-1.5 transition-colors cursor-pointer touch-manipulation`}
+          >
+            <RotateCw className="w-3.5 h-3.5 text-[#cc3333]" />
+            <span>{orientation.actualOrientation === 'landscape' ? 'LAND' : 'PORT'}</span>
+          </button>
+        )}
+
         <button
           onClick={() => {
             pointerLockManager.releaseLock();
             setShowJournal(true);
           }}
           title="Journal & Inventory (J)"
-          className="h-9 px-3 bg-[#080808]/80 border border-[#252525] hover:border-[#650000] text-[#bbb] hover:text-white font-cinzel text-[11px] tracking-[0.16em] inline-flex items-center gap-2 transition-colors cursor-pointer"
+          className={`${
+            isMobileLandscape ? 'h-8 px-2.5' : 'h-9 px-3'
+          } bg-[#080808]/80 border border-[#252525] hover:border-[#650000] text-[#bbb] hover:text-white font-cinzel text-[11px] tracking-[0.16em] inline-flex items-center gap-2 transition-colors cursor-pointer`}
         >
           <BookOpen className="w-3.5 h-3.5 text-[#d4af37]" />
           <span className="hidden sm:inline">JOURNAL [J]</span>
@@ -158,7 +213,9 @@ export const GameHUD: React.FC = () => {
         <button
           onClick={handleMuteToggle}
           title={settings.muted ? 'Unmute Audio' : 'Mute Audio'}
-          className="h-9 w-9 bg-[#080808]/80 border border-[#252525] hover:border-[#650000] text-[#999] hover:text-[#C9C9C9] inline-flex items-center justify-center transition-colors cursor-pointer"
+          className={`${
+            isMobileLandscape ? 'h-8 w-8' : 'h-9 w-9'
+          } bg-[#080808]/80 border border-[#252525] hover:border-[#650000] text-[#999] hover:text-[#C9C9C9] inline-flex items-center justify-center transition-colors cursor-pointer`}
         >
           {settings.muted ? <VolumeX className="w-4 h-4 text-[#A00000]" /> : <Volume2 className="w-4 h-4" />}
         </button>
@@ -169,12 +226,39 @@ export const GameHUD: React.FC = () => {
             setPhase('paused');
           }}
           title="Pause (ESC)"
-          className="h-9 px-3 bg-[#080808]/80 border border-[#252525] hover:border-[#650000] text-[#999] hover:text-[#C9C9C9] font-cinzel text-[11px] tracking-[0.18em] inline-flex items-center gap-2 transition-colors cursor-pointer"
+          className={`${
+            isMobileLandscape ? 'h-8 px-2.5' : 'h-9 px-3'
+          } bg-[#080808]/80 border border-[#252525] hover:border-[#650000] text-[#999] hover:text-[#C9C9C9] font-cinzel text-[11px] tracking-[0.18em] inline-flex items-center gap-2 transition-colors cursor-pointer`}
         >
           <Pause className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">PAUSE</span>
         </button>
       </div>
+
+      {/* Mobile-Only Non-Blocking Rotate Device Instruction (shown only if browser denies/lacks orientation lock) */}
+      {isMobile && orientation.showRotateHint && !anyModalOpen && !keyNotification && !hintNotification && (
+        <div
+          className={`pointer-events-auto absolute ${
+            isMobileLandscape ? 'top-12' : 'top-24'
+          } left-1/2 -translate-x-1/2 z-40 bg-[#0b0707]/92 border border-[#650000]/80 px-3.5 py-2 flex items-center gap-2.5 shadow-[0_0_24px_rgba(0,0,0,0.85)] max-w-[90vw]`}
+        >
+          <RotateCw className="w-3.5 h-3.5 text-[#cc3333] shrink-0" />
+          <span className="font-cinzel text-[10px] tracking-[0.18em] text-[#e0d8d4] uppercase whitespace-nowrap">
+            Rotate device to {orientation.preferredOrientation === 'landscape' ? 'Landscape' : 'Portrait'}
+          </span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              mobileOrientationManager.dismissRotateHint();
+            }}
+            aria-label="Dismiss rotate instruction"
+            className="text-[#888] hover:text-white p-0.5 cursor-pointer touch-manipulation"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Key Collection Notification (~2.2s subtle animation) */}
       <AnimatePresence>
@@ -297,7 +381,7 @@ export const GameHUD: React.FC = () => {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className={`absolute ${
-              showMobileUI ? 'bottom-44' : 'bottom-10'
+              showMobileUI ? (isMobileLandscape ? 'bottom-20' : 'bottom-44') : 'bottom-10'
             } left-1/2 -translate-x-1/2 max-w-[88vw] sm:max-w-lg px-4 py-1.5 bg-[#030303]/80 text-center`}
           >
             <p className="font-cinzel text-xs sm:text-sm tracking-[0.14em] text-[#d6d0c8] italic">
