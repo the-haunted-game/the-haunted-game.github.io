@@ -2,6 +2,8 @@ import React, { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ROOMS_METADATA } from '../data/roomsData';
+import { getRoomTheme } from '../data/roomThemes';
+import { RoomThemeShell } from './RoomThemeShell';
 import { playerRuntime, useGameStore } from '../store/gameStore';
 import { textureGenerator } from '../systems/TextureGenerator';
 import { audioSystem } from '../systems/AudioSystem';
@@ -261,9 +263,10 @@ export const TenRoomsWorld: React.FC = () => {
         <meshStandardMaterial map={wallTex} roughness={0.88} />
       </mesh>
 
-      {/* Dividing Walls, Doors & Overhead Constant-Safe Lights for all 13 Rooms */}
+      {/* Dividing Walls, Doors, Unique Room Theme Shells & Overhead Lights for all 13 Rooms */}
       {roomIds.map((id) => {
         const m = ROOMS_METADATA[id];
+        const theme = getRoomTheme(id);
         const doorZ = id === 12 ? -165.4 : id === 13 ? -183.4 : m.zEnd;
         const midZ = (m.zStart + m.zEnd) / 2;
         const doorVariant =
@@ -271,46 +274,57 @@ export const TenRoomsWorld: React.FC = () => {
 
         return (
           <group key={id}>
+            {/* Streamed Per-Room Visual Theme Shell (unique walls, floor, ceiling & 3D architecture) */}
+            {isRoomActive(id) && <RoomThemeShell roomId={id} isLowQuality={isLowQuality} />}
+
             {/* Dividing Wall Left, Right & Transom */}
             <mesh position={[-3.2, H / 2, doorZ]}>
               <boxGeometry args={[4.8, H, 0.3]} />
               <meshStandardMaterial
                 map={id === 6 || id === 7 ? rustTex : wallTex}
-                roughness={0.88}
+                color={theme.palette.primary}
+                roughness={theme.surfaces.wallRoughness}
               />
             </mesh>
             <mesh position={[3.2, H / 2, doorZ]}>
               <boxGeometry args={[4.8, H, 0.3]} />
               <meshStandardMaterial
                 map={id === 6 || id === 7 ? rustTex : wallTex}
-                roughness={0.88}
+                color={theme.palette.primary}
+                roughness={theme.surfaces.wallRoughness}
               />
             </mesh>
             <mesh position={[0, 3.3, doorZ]}>
               <boxGeometry args={[1.8, 1.2, 0.3]} />
-              <meshStandardMaterial map={wallTex} roughness={0.88} />
+              <meshStandardMaterial
+                map={wallTex}
+                color={theme.palette.primary}
+                roughness={theme.surfaces.wallRoughness}
+              />
             </mesh>
 
             {id !== 12 && (
               <HorrorDoor doorId={m.doorId} position={[0, 0, doorZ]} variant={doorVariant} />
             )}
 
-            {/* Streamed Atmospheric Room Lights (Room 08 Ring, Room 11 MISS ME & Room 13 Curse use custom lighting) */}
+            {/* Streamed Physically-Calibrated Atmospheric Room Lights (Room 08 Ring, Room 11 MISS ME & Room 13 Curse use custom lighting) */}
             {isRoomActive(id) && id !== 8 && id !== 11 && id !== 13 && (
               <>
                 <FlickeringLight
                   position={[0, H - 0.1, isLowQuality ? midZ : midZ + 2.8]}
-                  color={m.accentColor}
-                  intensity={isLowQuality ? 2.1 : 1.65}
-                  distance={isLowQuality ? 14 : 12}
+                  color={theme.lighting.fixtureColor}
+                  intensity={isLowQuality ? theme.lighting.fixtureIntensity * 1.12 : theme.lighting.fixtureIntensity}
+                  distance={theme.lighting.fixtureDistance}
+                  decay={1.85}
                   flickerSpeed={0.8 + id * 0.12}
                 />
                 {!isLowQuality && (
                   <FlickeringLight
                     position={[0, H - 0.1, midZ - 2.8]}
-                    color={m.accentColor}
-                    intensity={1.45}
-                    distance={12}
+                    color={theme.lighting.accentLightColor}
+                    intensity={theme.lighting.accentLightIntensity}
+                    distance={theme.lighting.fixtureDistance}
+                    decay={1.85}
                     flickerSpeed={1.1 + id * 0.1}
                   />
                 )}
@@ -343,13 +357,13 @@ export const TenRoomsWorld: React.FC = () => {
         <mesh position={[-2.1, 1.32, 0.64]}>
           <planeGeometry args={[0.38, 0.28]} />
           <meshStandardMaterial
-            color={envState.monitorStatic ? '#4cf2bd' : '#185240'}
-            emissive={envState.monitorStatic ? '#6affd0' : '#32c898'}
-            emissiveIntensity={envState.monitorStatic ? 2.6 : 1.45}
+            color={envState.monitorStatic ? '#4cf2bd' : '#133d30'}
+            emissive={envState.monitorStatic ? '#5ce0b8' : '#238c6a'}
+            emissiveIntensity={envState.monitorStatic ? 2.0 : 0.95}
           />
         </mesh>
-        {/* Subtle CRT desk glow so Room 01 arithmetic terminal & phone are clearly noticeable */}
-        <pointLight position={[-2.15, 1.42, 0.85]} color="#48d8a8" intensity={0.6} distance={3.2} decay={2} />
+        {/* Subtle CRT desk glow so Room 01 arithmetic terminal & phone stay discoverable without flooding the desk */}
+        <pointLight position={[-2.15, 1.42, 0.85]} color="#3da885" intensity={0.45} distance={2.6} decay={2} />
         {/* Old Rotary Telephone on Reception Desk (vibrates subtly while ringing!) */}
         <mesh
           position={[
@@ -822,8 +836,8 @@ export const TenRoomsWorld: React.FC = () => {
         </mesh>
         <PuzzlePedestal puzzleId="puzzle_room_10" position={[3.6, 1.2, -147.5]} color="#cc2222" />
         <GatedKeyPickup itemId="key_room_10" puzzleId="puzzle_room_10" position={[3.35, 1.5, -147.5]} />
-        {/* Cold Moonlight beyond the Final Corridor */}
-        <pointLight position={[0, 2.2, -152.6]} color="#a6cde0" intensity={1.8} distance={8} />
+        {/* Subtle Cold Moonlight beyond the Final Corridor */}
+        <pointLight position={[0, 2.2, -152.6]} color="#7a9eb0" intensity={1.1} distance={7} decay={1.85} />
       </group>
       )}
 

@@ -29,12 +29,7 @@ export const LoadingScreen: React.FC = () => {
         clearInterval(interval);
         playerRuntime.resetPosition = true;
         mobileInputController.resetAll();
-        useGameStore.setState({
-          levelBanner: {
-            name: ROOMS_METADATA[1].name,
-            subtitle: ROOMS_METADATA[1].subtitle,
-          },
-        });
+        useGameStore.getState().triggerRoomBanner(1);
         setPhase('playing');
       }
     }, 340);

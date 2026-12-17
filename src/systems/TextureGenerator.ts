@@ -1,4 +1,14 @@
 import * as THREE from 'three';
+import { getRoomTheme } from '../data/roomThemes';
+import { RoomId } from '../types/horror';
+
+function createSeededRng(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
 
 /**
  * Procedural PBR Texture Generator for St. Jude Asylum.
@@ -450,6 +460,410 @@ class TextureGeneratorImpl {
     tex.colorSpace = THREE.SRGBColorSpace;
     this.cache.set(key, tex);
     return tex;
+  }
+
+  /** Weathered, aged institutional "RECEPTION" wall sign for Room 01 */
+  public getReceptionSignTexture(): THREE.CanvasTexture {
+    const key = 'reception_sign_board';
+    if (this.cache.has(key)) return this.cache.get(key)!;
+
+    const [canvas, ctx] = this.createCanvas(512, 128);
+    ctx.fillStyle = '#192018';
+    ctx.fillRect(0, 0, 512, 128);
+    ctx.strokeStyle = '#475440';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(8, 8, 496, 112);
+
+    ctx.font = 'bold 54px Cinzel, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#8d967c';
+    ctx.fillText('RECEPTION', 256, 66);
+
+    // Heavy grime & age streaks
+    const rng = createSeededRng(101);
+    for (let i = 0; i < 65; i++) {
+      ctx.fillStyle = `rgba(10, 12, 9, ${0.18 + rng() * 0.32})`;
+      ctx.beginPath();
+      ctx.arc(rng() * 512, rng() * 128, 3 + rng() * 16, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    this.cache.set(key, tex);
+    return tex;
+  }
+
+  /**
+   * Distinct per-room architectural wall texture (13 unique themes).
+   * Uses physically calibrated mid-dark weathered albedos so room lighting & flashlight
+   * reveal real surface detail without pitch-black crushing.
+   */
+  public getThemedWallTexture(roomId: RoomId, repeatX = 3, repeatY = 1): THREE.CanvasTexture {
+    const key = `themed_wall_${roomId}_${repeatX}_${repeatY}`;
+    if (this.cache.has(key)) return this.cache.get(key)!;
+
+    const theme = getRoomTheme(roomId);
+    const { palette, surfaces } = theme;
+    const rng = createSeededRng(roomId * 9173 + 17);
+    const [canvas, ctx] = this.createCanvas(512, 512);
+
+    // Base vertical wall gradient from calibrated room palette
+    const grad = ctx.createLinearGradient(0, 0, 0, 512);
+    grad.addColorStop(0, palette.wallTop);
+    grad.addColorStop(0.55, palette.wallMid);
+    grad.addColorStop(0.58, palette.wallBottom);
+    grad.addColorStop(1, palette.wallBottom);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 512);
+
+    switch (surfaces.wall) {
+      case 'reception_green': {
+        // Sickly institutional green-yellow plaster with faded wainscoting rail & peeling paint
+        ctx.fillStyle = '#252d22';
+        ctx.fillRect(0, 286, 512, 16);
+        ctx.fillStyle = '#758761';
+        ctx.fillRect(0, 286, 512, 3);
+        for (let i = 0; i < 22; i++) {
+          ctx.fillStyle = 'rgba(30, 34, 24, 0.55)';
+          ctx.fillRect(rng() * 470, rng() * 450, 16 + rng() * 48, 22 + rng() * 64);
+          ctx.strokeStyle = 'rgba(148, 166, 118, 0.25)';
+          ctx.lineWidth = 1.2;
+          ctx.strokeRect(rng() * 470, rng() * 450, 14 + rng() * 38, 18 + rng() * 46);
+        }
+        break;
+      }
+      case 'clinical_tile': {
+        // Dark weathered clinical subway hospital tiles with heavy dark grout & grime
+        ctx.strokeStyle = 'rgba(10, 18, 20, 0.78)';
+        ctx.lineWidth = 2.5;
+        for (let y = 0; y < 512; y += 32) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(512, y);
+          ctx.stroke();
+          const offset = (y / 32) % 2 === 0 ? 0 : 32;
+          for (let x = offset; x < 512; x += 64) {
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x, y + 32);
+            ctx.stroke();
+          }
+        }
+        // Subtle aged tile discoloration
+        for (let i = 0; i < 20; i++) {
+          ctx.fillStyle = 'rgba(120, 152, 156, 0.04)';
+          ctx.fillRect(Math.floor(rng() * 8) * 64 + 2, Math.floor(rng() * 16) * 32 + 2, 60, 28);
+        }
+        break;
+      }
+      case 'mirror_slate': {
+        // Cold steel-blue recessed architectural panel molding
+        for (let x = 20; x < 512; x += 128) {
+          ctx.strokeStyle = '#1b2630';
+          ctx.lineWidth = 6;
+          ctx.strokeRect(x, 34, 88, 230);
+          ctx.strokeStyle = 'rgba(148, 186, 214, 0.24)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x + 5, 39, 78, 220);
+        }
+        ctx.fillStyle = '#18222b';
+        ctx.fillRect(0, 290, 512, 16);
+        break;
+      }
+      case 'nursery_wallpaper': {
+        // Torn faded purple & dusty pink striped nursery wallpaper
+        for (let x = 0; x < 512; x += 32) {
+          ctx.fillStyle = x % 64 === 0 ? 'rgba(217, 155, 196, 0.18)' : 'rgba(110, 68, 108, 0.16)';
+          ctx.fillRect(x, 0, 16, 296);
+        }
+        ctx.fillStyle = palette.trim;
+        ctx.fillRect(0, 296, 512, 14);
+        for (let i = 0; i < 16; i++) {
+          ctx.fillStyle = 'rgba(34, 24, 34, 0.68)';
+          ctx.fillRect(rng() * 470, rng() * 270, 18 + rng() * 42, 24 + rng() * 64);
+        }
+        break;
+      }
+      case 'biohazard_lab': {
+        // Dark steel surgical panels with weathered crimson hazard divider
+        ctx.strokeStyle = 'rgba(14, 8, 9, 0.72)';
+        ctx.lineWidth = 4;
+        for (let x = 0; x < 512; x += 128) {
+          ctx.strokeRect(x + 2, 2, 124, 278);
+        }
+        ctx.fillStyle = 'rgba(148, 32, 36, 0.45)';
+        ctx.fillRect(0, 282, 512, 12);
+        break;
+      }
+      case 'rusted_boiler': {
+        // Heavy riveted rust-orange industrial steel plates
+        ctx.strokeStyle = '#140c08';
+        ctx.lineWidth = 5;
+        for (let y = 0; y < 512; y += 128) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(512, y);
+          ctx.stroke();
+        }
+        for (let x = 0; x < 512; x += 170) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, 512);
+          ctx.stroke();
+        }
+        for (let i = 0; i < 160; i++) {
+          ctx.fillStyle =
+            rng() > 0.45
+              ? `rgba(184, 92, 38, ${0.15 + rng() * 0.28})`
+              : `rgba(34, 20, 12, ${0.16 + rng() * 0.26})`;
+          ctx.beginPath();
+          ctx.arc(rng() * 512, rng() * 512, 5 + rng() * 24, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#693c21';
+        for (let y = 14; y < 512; y += 128) {
+          for (let x = 18; x < 512; x += 48) {
+            ctx.beginPath();
+            ctx.arc(x, y, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        break;
+      }
+      case 'morgue_steel': {
+        // Brushed ice-blue stainless steel mortuary locker seams
+        ctx.strokeStyle = 'rgba(10, 20, 30, 0.72)';
+        ctx.lineWidth = 3;
+        for (let y = 0; y < 512; y += 96) {
+          for (let x = 0; x < 512; x += 128) {
+            ctx.strokeRect(x + 4, y + 4, 120, 88);
+            ctx.fillStyle = 'rgba(158, 219, 255, 0.1)';
+            ctx.fillRect(x + 8, y + 8, 112, 10);
+          }
+        }
+        break;
+      }
+      case 'vhs_concrete': {
+        // Damp indigo concrete with subtle water stains
+        ctx.strokeStyle = 'rgba(12, 15, 28, 0.6)';
+        ctx.lineWidth = 3;
+        for (let x = 0; x < 512; x += 128) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, 512);
+          ctx.stroke();
+        }
+        break;
+      }
+      case 'gothic_chapel': {
+        // Aged crimson stone blocks with subtle gothic gold-trimmed blind arches
+        ctx.strokeStyle = 'rgba(22, 10, 9, 0.65)';
+        ctx.lineWidth = 2.5;
+        for (let y = 0; y < 512; y += 48) {
+          const offset = (y / 48) % 2 === 0 ? 0 : 48;
+          for (let x = offset; x < 512; x += 96) {
+            ctx.strokeRect(x, y, 96, 48);
+          }
+        }
+        ctx.strokeStyle = 'rgba(224, 174, 79, 0.34)';
+        ctx.lineWidth = 3.5;
+        for (let x = 64; x < 512; x += 128) {
+          ctx.beginPath();
+          ctx.moveTo(x - 42, 310);
+          ctx.lineTo(x - 42, 130);
+          ctx.quadraticCurveTo(x, 42, x + 42, 130);
+          ctx.lineTo(x + 42, 310);
+          ctx.stroke();
+        }
+        break;
+      }
+      case 'library_wood': {
+        // Deep emerald-green upper study wall with warm antique oak wainscoting
+        ctx.fillStyle = '#30251a';
+        ctx.fillRect(0, 275, 512, 237);
+        ctx.strokeStyle = '#18110b';
+        ctx.lineWidth = 4;
+        for (let x = 16; x < 512; x += 96) {
+          ctx.strokeRect(x, 298, 64, 186);
+        }
+        ctx.fillStyle = '#634e34';
+        ctx.fillRect(0, 272, 512, 10);
+        break;
+      }
+      case 'decayed_plaster': {
+        // Cracked dirty-beige/ochre plaster with dark age fractures
+        for (let i = 0; i < 24; i++) {
+          ctx.strokeStyle = `rgba(24, 18, 10, ${0.35 + rng() * 0.4})`;
+          ctx.lineWidth = 1 + rng() * 2.2;
+          let cx = rng() * 512;
+          let cy = rng() * 512;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          for (let s = 0; s < 5; s++) {
+            cx += (rng() - 0.5) * 46;
+            cy += rng() * 34;
+            ctx.lineTo(cx, cy);
+          }
+          ctx.stroke();
+        }
+        break;
+      }
+      case 'void_obsidian': {
+        // Deep obsidian panels with subtle violet stone seams
+        for (let i = 0; i < 14; i++) {
+          ctx.strokeStyle = `rgba(176, 124, 255, ${0.14 + rng() * 0.22})`;
+          ctx.lineWidth = 1.2 + rng() * 2;
+          let cx = rng() * 512;
+          let cy = rng() * 512;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          for (let s = 0; s < 4; s++) {
+            cx += (rng() - 0.5) * 60;
+            cy += (rng() - 0.5) * 70;
+            ctx.lineTo(cx, cy);
+          }
+          ctx.stroke();
+        }
+        break;
+      }
+      case 'basalt_curse': {
+        // Dark basalt stone blocks veined with crimson ritual cracks
+        ctx.strokeStyle = 'rgba(12, 6, 8, 0.78)';
+        ctx.lineWidth = 3;
+        for (let y = 0; y < 512; y += 64) {
+          const offset = (y / 64) % 2 === 0 ? 0 : 64;
+          for (let x = offset; x < 512; x += 128) {
+            ctx.strokeRect(x, y, 128, 64);
+          }
+        }
+        for (let i = 0; i < 12; i++) {
+          ctx.strokeStyle = `rgba(214, 42, 56, ${0.22 + rng() * 0.3})`;
+          ctx.lineWidth = 1.5 + rng() * 2;
+          let cx = rng() * 512;
+          let cy = rng() * 512;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          for (let s = 0; s < 4; s++) {
+            cx += (rng() - 0.5) * 50;
+            cy += rng() * 44;
+            ctx.lineTo(cx, cy);
+          }
+          ctx.stroke();
+        }
+        break;
+      }
+    }
+
+    // Realistic weathering, grime & water drips
+    for (let i = 0; i < 130; i++) {
+      ctx.fillStyle = `rgba(8, 10, 9, ${0.04 + rng() * 0.12})`;
+      ctx.beginPath();
+      ctx.arc(rng() * 512, rng() * 512, 6 + rng() * 26, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (let i = 0; i < 20; i++) {
+      const x = rng() * 512;
+      ctx.strokeStyle = `rgba(10, 12, 10, ${0.14 + rng() * 0.22})`;
+      ctx.lineWidth = 1 + rng() * 2.2;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x + (rng() - 0.5) * 6, 45 + rng() * 190);
+      ctx.stroke();
+    }
+
+    return this.register(key, canvas, repeatX, repeatY);
+  }
+
+  /** Distinct per-room weathered floor texture (13 unique themes). */
+  public getThemedFloorTexture(roomId: RoomId, repeatX = 4, repeatY = 5): THREE.CanvasTexture {
+    const key = `themed_floor_${roomId}_${repeatX}_${repeatY}`;
+    if (this.cache.has(key)) return this.cache.get(key)!;
+
+    const theme = getRoomTheme(roomId);
+    const { palette, surfaces } = theme;
+    const rng = createSeededRng(roomId * 4219 + 73);
+    const [canvas, ctx] = this.createCanvas(512, 512);
+
+    ctx.fillStyle = palette.floorBase;
+    ctx.fillRect(0, 0, 512, 512);
+
+    if (
+      surfaces.floor === 'worn_nursery_wood' ||
+      surfaces.floor === 'sepia_parquet' ||
+      surfaces.floor === 'splintered_oak'
+    ) {
+      const plankH = surfaces.floor === 'sepia_parquet' ? 42 : 56;
+      for (let y = 0; y < 512; y += plankH) {
+        ctx.fillStyle = y % (plankH * 2) === 0 ? palette.floorBase : palette.floorAlt;
+        ctx.fillRect(0, y + 1, 512, plankH - 2);
+        ctx.strokeStyle = 'rgba(12, 9, 6, 0.58)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(512, y);
+        ctx.stroke();
+        const seamX = Math.floor(rng() * 380) + 60;
+        ctx.beginPath();
+        ctx.moveTo(seamX, y);
+        ctx.lineTo(seamX, y + plankH);
+        ctx.stroke();
+      }
+    } else if (surfaces.floor === 'surgical_grate' || surfaces.floor === 'grimy_concrete') {
+      const step = 128;
+      ctx.strokeStyle = 'rgba(10, 8, 8, 0.72)';
+      ctx.lineWidth = 4;
+      for (let x = 0; x < 512; x += step) {
+        for (let y = 0; y < 512; y += step) {
+          ctx.fillStyle = (x / step + y / step) % 2 === 0 ? palette.floorBase : palette.floorAlt;
+          ctx.fillRect(x + 2, y + 2, step - 4, step - 4);
+          ctx.strokeRect(x, y, step, step);
+        }
+      }
+    } else {
+      const tile = 64;
+      for (let gx = 0; gx < 8; gx++) {
+        for (let gy = 0; gy < 8; gy++) {
+          ctx.fillStyle = (gx + gy) % 2 === 0 ? palette.floorBase : palette.floorAlt;
+          ctx.fillRect(gx * tile + 1, gy * tile + 1, tile - 2, tile - 2);
+        }
+      }
+    }
+
+    for (let i = 0; i < 110; i++) {
+      ctx.fillStyle = `rgba(6, 7, 8, ${0.06 + rng() * 0.16})`;
+      ctx.beginPath();
+      ctx.arc(rng() * 512, rng() * 512, 5 + rng() * 24, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    return this.register(key, canvas, repeatX, repeatY);
+  }
+
+  /** Distinct per-room ceiling texture (13 unique themes). */
+  public getThemedCeilingTexture(roomId: RoomId, repeatX = 3, repeatY = 4): THREE.CanvasTexture {
+    const key = `themed_ceiling_${roomId}_${repeatX}_${repeatY}`;
+    if (this.cache.has(key)) return this.cache.get(key)!;
+
+    const theme = getRoomTheme(roomId);
+    const { palette } = theme;
+    const rng = createSeededRng(roomId * 6131 + 29);
+    const [canvas, ctx] = this.createCanvas(512, 512);
+
+    ctx.fillStyle = palette.ceilingBase;
+    ctx.fillRect(0, 0, 512, 512);
+
+    const step = 128;
+    for (let x = 0; x < 512; x += step) {
+      for (let y = 0; y < 512; y += step) {
+        const damaged = rng() < 0.16;
+        ctx.fillStyle = damaged ? '#101213' : palette.ceilingTile;
+        ctx.fillRect(x + 4, y + 4, step - 8, step - 8);
+      }
+    }
+
+    return this.register(key, canvas, repeatX, repeatY);
   }
 
   public disposeAll() {

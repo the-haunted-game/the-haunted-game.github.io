@@ -55,6 +55,7 @@ export const SettingsModal: React.FC = () => {
     horrorDirector.reset();
     playerRuntime.resetPosition = true;
     resetGame();
+    useGameStore.getState().triggerRoomBanner(1);
     pointerLockManager.requestLock();
   };
 

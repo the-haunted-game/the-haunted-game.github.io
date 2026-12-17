@@ -51,7 +51,7 @@ interface GameState {
   completedStages: RoomId[];
   roomObjectives: Record<RoomId, ObjectiveState>;
   stageTransition: { name: string; subtitle: string } | null;
-  levelBanner: { name: string; subtitle: string } | null;
+  levelBanner: { id: number; roomId: RoomId; name: string; subtitle: string } | null;
   keyNotification: { id: number; keyName: string } | null;
   hintNotification: { id: number; roomId: RoomId; title: string } | null;
   objective: string;
@@ -113,6 +113,7 @@ interface GameState {
   setCurrentLevel: (level: RoomId) => void;
   syncObjectives: () => void;
   clearStageTransition: () => void;
+  triggerRoomBanner: (roomId: RoomId) => void;
   clearLevelBanner: () => void;
   clearKeyNotification: () => void;
   clearHintNotification: () => void;
@@ -174,6 +175,10 @@ let subtitleTimeout: ReturnType<typeof setTimeout> | null = null;
 let achTimeout: ReturnType<typeof setTimeout> | null = null;
 let keyNotifTimeout: ReturnType<typeof setTimeout> | null = null;
 let hintNotifTimeout: ReturnType<typeof setTimeout> | null = null;
+let levelBannerTimeout: ReturnType<typeof setTimeout> | null = null;
+let stageTransitionTimeout: ReturnType<typeof setTimeout> | null = null;
+let bannerSeq = 0;
+let lastAnnouncedRoomId: RoomId | null = null;
 
 const SAVE_KEY = 'the_haunted_psych_v4';
 
@@ -310,7 +315,18 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   settings: defaultSettings,
 
-  setPhase: (phase) => set({ phase }),
+  setPhase: (phase) => {
+    if (phase === 'intro') {
+      lastAnnouncedRoomId = null;
+      if (levelBannerTimeout) {
+        clearTimeout(levelBannerTimeout);
+        levelBannerTimeout = null;
+      }
+      set({ phase, levelBanner: null });
+      return;
+    }
+    set({ phase });
+  },
   setLoading: (loadingProgress, loadingStatus) => set({ loadingProgress, loadingStatus }),
   setAudioEnabled: (audioEnabled) => set({ audioEnabled }),
   setPointerLocked: (pointerLocked) => set({ pointerLocked }),
@@ -358,24 +374,69 @@ export const useGameStore = create<GameState>((set, get) => ({
     set({
       currentLevel: level,
       completedStages: nextCompleted,
-      levelBanner: { name: meta.name, subtitle: meta.subtitle },
       stageTransition: level > prev ? { name: meta.name, subtitle: meta.subtitle } : null,
       musicIntensity: level >= 9 ? 4 : level >= 5 ? 3 : level >= 2 ? 2 : 1,
     });
 
+    get().triggerRoomBanner(level);
     get().syncObjectives();
 
     if (level === 2) get().unlockAchievement('first_key');
     if (level >= 6) get().unlockAchievement('halfway');
 
+    if (stageTransitionTimeout) {
+      clearTimeout(stageTransitionTimeout);
+      stageTransitionTimeout = null;
+    }
     if (level > prev) {
-      setTimeout(() => get().clearStageTransition(), 1400);
+      stageTransitionTimeout = setTimeout(() => {
+        stageTransitionTimeout = null;
+        get().clearStageTransition();
+      }, 1400);
     }
     get().saveProgress();
   },
 
-  clearStageTransition: () => set({ stageTransition: null }),
-  clearLevelBanner: () => set({ levelBanner: null }),
+  clearStageTransition: () => {
+    if (stageTransitionTimeout) {
+      clearTimeout(stageTransitionTimeout);
+      stageTransitionTimeout = null;
+    }
+    set({ stageTransition: null });
+  },
+  triggerRoomBanner: (roomId) => {
+    // Strictly prevent duplicate banner triggers while already inside the same room
+    if (lastAnnouncedRoomId === roomId) return;
+    lastAnnouncedRoomId = roomId;
+
+    const meta = ROOMS_METADATA[roomId] || ROOMS_METADATA[1];
+    if (levelBannerTimeout) {
+      clearTimeout(levelBannerTimeout);
+      levelBannerTimeout = null;
+    }
+    const id = ++bannerSeq;
+    set({
+      levelBanner: {
+        id,
+        roomId,
+        name: meta.name,
+        subtitle: meta.subtitle,
+      },
+    });
+    levelBannerTimeout = setTimeout(() => {
+      levelBannerTimeout = null;
+      if (get().levelBanner?.id === id) {
+        set({ levelBanner: null });
+      }
+    }, 3000);
+  },
+  clearLevelBanner: () => {
+    if (levelBannerTimeout) {
+      clearTimeout(levelBannerTimeout);
+      levelBannerTimeout = null;
+    }
+    set({ levelBanner: null });
+  },
   clearKeyNotification: () => set({ keyNotification: null }),
   clearHintNotification: () => set({ hintNotification: null }),
   setObjective: (objective) => set({ objective }),
@@ -764,6 +825,7 @@ export const useGameStore = create<GameState>((set, get) => ({
           playerRuntime.position = { x: 0, y: 1.65, z: -170.2 };
         }
       }
+      lastAnnouncedRoomId = null;
       set({
         currentLevel: effectiveLvl,
         completedStages: Array.isArray(data.completedStages) ? data.completedStages : [],
@@ -780,8 +842,9 @@ export const useGameStore = create<GameState>((set, get) => ({
         morgueCorpseActive: false,
         roomScaresCompleted: freshScaresCompleted,
         scareEventStates: freshEventStates,
-        levelBanner: { name: meta.name, subtitle: meta.subtitle },
+        levelBanner: null,
       });
+      get().triggerRoomBanner(effectiveLvl);
       get().syncObjectives();
       return true;
     } catch {
@@ -790,6 +853,11 @@ export const useGameStore = create<GameState>((set, get) => ({
   },
 
   resetGame: () => {
+    lastAnnouncedRoomId = null;
+    if (levelBannerTimeout) {
+      clearTimeout(levelBannerTimeout);
+      levelBannerTimeout = null;
+    }
     try {
       localStorage.removeItem(SAVE_KEY);
     } catch {
@@ -801,10 +869,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       completedStages: [],
       roomObjectives: objectiveManager.createInitialStates(),
       stageTransition: null,
-      levelBanner: {
-        name: ROOMS_METADATA[1].name,
-        subtitle: ROOMS_METADATA[1].subtitle,
-      },
+      levelBanner: null,
       keyNotification: null,
       objective: objectiveManager.getObjectiveText(1, 'INVESTIGATION'),
       musicIntensity: 1,

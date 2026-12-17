@@ -29,9 +29,7 @@ const IS_DEV = Boolean((import.meta as unknown as { env?: { DEV?: boolean } }).e
 export const GameHUD: React.FC = () => {
   const currentLevel = useGameStore((s) => s.currentLevel);
   const roomObjectives = useGameStore((s) => s.roomObjectives);
-  const stageTransition = useGameStore((s) => s.stageTransition);
   const levelBanner = useGameStore((s) => s.levelBanner);
-  const clearLevelBanner = useGameStore((s) => s.clearLevelBanner);
   const keyNotification = useGameStore((s) => s.keyNotification);
   const hintNotification = useGameStore((s) => s.hintNotification);
   const achievementBanner = useGameStore((s) => s.achievementBanner);
@@ -62,13 +60,6 @@ export const GameHUD: React.FC = () => {
 
   const showMobileUI = isTouchDevice || settings.forceMobileControls;
   const anyModalOpen = Boolean(inspectedDocument || activePuzzleId || showJournal);
-
-  // Auto-dismiss level title banner after 3.8 seconds
-  useEffect(() => {
-    if (!levelBanner) return;
-    const t = setTimeout(() => clearLevelBanner(), 3800);
-    return () => clearTimeout(t);
-  }, [levelBanner, clearLevelBanner]);
 
   const handleMuteToggle = () => {
     const nextMuted = !settings.muted;
@@ -391,14 +382,15 @@ export const GameHUD: React.FC = () => {
         )}
       </AnimatePresence>
 
-      {/* Cinematic Level Entry Banner */}
-      <AnimatePresence>
+      {/* Cinematic Level Entry Banner (appears once per room entry, auto-hides after 3.0s) */}
+      <AnimatePresence mode="wait">
         {levelBanner && (
           <motion.div
-            initial={{ opacity: 0, y: -12 }}
+            key={levelBanner.id}
+            initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.9 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.5 }}
             className="absolute top-1/4 left-1/2 -translate-x-1/2 text-center pointer-events-none"
           >
             <div className="font-cinzel text-xs tracking-[0.45em] text-[#A00000] uppercase mb-2">
@@ -691,27 +683,7 @@ export const GameHUD: React.FC = () => {
         )}
       </AnimatePresence>
 
-      {/* Cinematic Stage Transition Overlay when unlocking a new stage */}
-      <AnimatePresence>
-        {stageTransition && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 0.88 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.45 }}
-            className="fixed inset-0 z-40 bg-[#040405] flex flex-col items-center justify-center pointer-events-none px-6 text-center"
-          >
-            <div className="font-cinzel text-xs tracking-[0.45em] text-[#A00000] uppercase mb-2">
-              {stageTransition.subtitle}
-            </div>
-            <div className="font-creepster text-5xl sm:text-6xl tracking-[0.18em] text-[#C9C9C9] text-glow-red">
-              {stageTransition.name}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Interactive 10-Room Puzzle Modal (keyed by activePuzzleId for clean mount per room) */}
+      {/* Interactive 13-Room Puzzle Modal (keyed by activePuzzleId for clean mount per room) */}
       {activePuzzleId && <PuzzleModal key={activePuzzleId} />}
       <JournalModal />
 
