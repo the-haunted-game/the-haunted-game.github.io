@@ -71,6 +71,8 @@ class AudioSystemImpl {
   private readonly FINAL_PIANO_URL = './audio/piano-riff-sound.mp3';
 
   private ambientNodes: AudioNode[] = [];
+  private ambientDroneOscs: OscillatorNode[] = [];
+  private ambientDroneFilters: BiquadFilterNode[] = [];
   private droneGain: GainNode | null = null;
   private tensionGain: GainNode | null = null;
   private ambientRunning = false;
@@ -541,6 +543,8 @@ class AudioSystemImpl {
       lp.connect(this.droneGain);
       osc.start(now);
       this.ambientNodes.push(osc, lp);
+      this.ambientDroneOscs.push(osc);
+      this.ambientDroneFilters.push(lp);
     });
 
     // Layer 2: Unsettling dissonant strings/rumble (scales up at Music Intensity Levels 3-4)
@@ -587,6 +591,21 @@ class AudioSystemImpl {
     this.tensionGain.gain.setTargetAtTime(tensionLevels[level], now, timeConstant);
   }
 
+  /** Smoothly shifts ambient drone tone & lowpass filter to match each room's horror atmosphere */
+  public setRoomAmbience(baseFreq: number, harmonicFreq: number, filterCutoff: number) {
+    if (!this.ctx || !this.ambientRunning) return;
+    const now = this.ctx.currentTime;
+    if (this.ambientDroneOscs[0]) {
+      this.ambientDroneOscs[0].frequency.setTargetAtTime(baseFreq, now, 1.2);
+    }
+    if (this.ambientDroneOscs[1]) {
+      this.ambientDroneOscs[1].frequency.setTargetAtTime(harmonicFreq, now, 1.2);
+    }
+    this.ambientDroneFilters.forEach((lp) => {
+      lp.frequency.setTargetAtTime(filterCutoff, now, 1.2);
+    });
+  }
+
   public stopAmbient() {
     this.stopInterruptibleAudio();
     this.ambientNodes.forEach((n) => {
@@ -600,6 +619,8 @@ class AudioSystemImpl {
       }
     });
     this.ambientNodes = [];
+    this.ambientDroneOscs = [];
+    this.ambientDroneFilters = [];
     this.droneGain = null;
     this.tensionGain = null;
     this.ambientRunning = false;
