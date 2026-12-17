@@ -8,10 +8,8 @@ import { TenRoomsWorld } from './TenRoomsWorld';
 import { textureGenerator } from '../systems/TextureGenerator';
 import { lightingController } from '../systems/LightingController';
 import { isMobileDevice, mobileInputController } from '../systems/MobileInputController';
-import { getRoomTheme } from '../data/roomThemes';
-import { audioSystem } from '../systems/AudioSystem';
 
-/** Smoothly Transitioning Per-Room Atmospheric Fog, Ambient Mood & Thunderstorm Flash */
+/** Darker Cinematic Atmospheric Fog, Dim Room Lighting & External Thunderstorm Lightning Flash */
 const CinematicAtmosphere: React.FC = () => {
   const { scene } = useThree();
   const currentLevel = useGameStore((s) => s.currentLevel);
@@ -19,70 +17,23 @@ const CinematicAtmosphere: React.FC = () => {
 
   const profile = useMemo(() => lightingController.getProfile(currentLevel), [currentLevel]);
 
-  const fogRef = useRef<THREE.FogExp2 | null>(null);
-  const bgColorRef = useRef<THREE.Color | null>(null);
-  const ambientRef = useRef<THREE.AmbientLight>(null);
-  const hemiRef = useRef<THREE.HemisphereLight>(null);
-
-  const targetFogColor = useRef(new THREE.Color(profile.fogColor));
-  const targetAmbColor = useRef(new THREE.Color(profile.ambientColor));
-  const targetHemiSky = useRef(new THREE.Color(profile.hemiSkyColor));
-  const targetHemiGround = useRef(new THREE.Color(profile.hemiGroundColor));
-  const flashColor = useRef(new THREE.Color('#bcd4eb'));
-  const flashSkyColor = useRef(new THREE.Color('#cde2f7'));
-
   useEffect(() => {
-    if (!fogRef.current) {
-      fogRef.current = new THREE.FogExp2(profile.fogColor, profile.fogDensity);
-      bgColorRef.current = new THREE.Color(profile.fogColor);
-      scene.fog = fogRef.current;
-      scene.background = bgColorRef.current;
-    }
-    targetFogColor.current.set(profile.fogColor);
-    targetAmbColor.current.set(profile.ambientColor);
-    targetHemiSky.current.set(profile.hemiSkyColor);
-    targetHemiGround.current.set(profile.hemiGroundColor);
-
-    const { ambience } = getRoomTheme(currentLevel);
-    audioSystem.setRoomAmbience(ambience.baseFreq, ambience.harmonicFreq, ambience.filterCutoff);
-  }, [scene, profile, currentLevel]);
-
-  useFrame((_, rawDelta) => {
-    const alpha = 1 - Math.exp(-2.8 * Math.min(rawDelta, 0.05));
-    const flash = useGameStore.getState().envState.lightningFlash;
-
-    if (fogRef.current && bgColorRef.current) {
-      fogRef.current.color.lerp(targetFogColor.current, alpha);
-      fogRef.current.density = THREE.MathUtils.lerp(fogRef.current.density, profile.fogDensity, alpha);
-      bgColorRef.current.copy(fogRef.current.color);
-    }
-
-    if (ambientRef.current) {
-      ambientRef.current.color.lerp(flash > 0.05 ? flashColor.current : targetAmbColor.current, alpha);
-      ambientRef.current.intensity = THREE.MathUtils.lerp(
-        ambientRef.current.intensity,
-        profile.ambientIntensity + flash * 0.95,
-        flash > 0.05 ? 0.5 : alpha
-      );
-    }
-
-    if (hemiRef.current) {
-      hemiRef.current.color.lerp(flash > 0.05 ? flashSkyColor.current : targetHemiSky.current, alpha);
-      hemiRef.current.groundColor.lerp(targetHemiGround.current, alpha);
-      hemiRef.current.intensity = THREE.MathUtils.lerp(
-        hemiRef.current.intensity,
-        profile.hemiIntensity + flash * 1.1,
-        flash > 0.05 ? 0.5 : alpha
-      );
-    }
-  });
+    scene.fog = new THREE.FogExp2(profile.fogColor, profile.fogDensity);
+    scene.background = new THREE.Color(profile.fogColor);
+  }, [scene, profile]);
 
   return (
     <>
-      <ambientLight ref={ambientRef} intensity={profile.ambientIntensity} color={profile.ambientColor} />
+      <ambientLight
+        intensity={profile.ambientIntensity + lightningFlash * 0.95}
+        color={lightningFlash > 0.05 ? '#bcd4eb' : profile.ambientColor}
+      />
       <hemisphereLight
-        ref={hemiRef}
-        args={[profile.hemiSkyColor, profile.hemiGroundColor, profile.hemiIntensity]}
+        args={[
+          lightningFlash > 0.05 ? '#cde2f7' : profile.hemiSkyColor,
+          profile.hemiGroundColor,
+          profile.hemiIntensity + lightningFlash * 1.1,
+        ]}
       />
       {/* External storm directional light illuminating walls, doors & furniture from high outside windows */}
       {lightningFlash > 0.02 && (

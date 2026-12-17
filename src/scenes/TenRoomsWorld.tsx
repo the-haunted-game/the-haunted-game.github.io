@@ -2,8 +2,6 @@ import React, { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ROOMS_METADATA } from '../data/roomsData';
-import { getRoomTheme } from '../data/roomThemes';
-import { RoomThemeShell } from './RoomThemeShell';
 import { playerRuntime, useGameStore } from '../store/gameStore';
 import { textureGenerator } from '../systems/TextureGenerator';
 import { audioSystem } from '../systems/AudioSystem';
@@ -263,10 +261,9 @@ export const TenRoomsWorld: React.FC = () => {
         <meshStandardMaterial map={wallTex} roughness={0.88} />
       </mesh>
 
-      {/* Dividing Walls, Doors, Unique Room Theme Shells & Overhead Lights for all 13 Rooms */}
+      {/* Dividing Walls, Doors & Overhead Constant-Safe Lights for all 13 Rooms */}
       {roomIds.map((id) => {
         const m = ROOMS_METADATA[id];
-        const theme = getRoomTheme(id);
         const doorZ = id === 12 ? -165.4 : id === 13 ? -183.4 : m.zEnd;
         const midZ = (m.zStart + m.zEnd) / 2;
         const doorVariant =
@@ -274,33 +271,24 @@ export const TenRoomsWorld: React.FC = () => {
 
         return (
           <group key={id}>
-            {/* Streamed Per-Room Visual Theme Shell (unique walls, floor, ceiling & architecture) */}
-            {isRoomActive(id) && <RoomThemeShell roomId={id} isLowQuality={isLowQuality} />}
-
             {/* Dividing Wall Left, Right & Transom */}
             <mesh position={[-3.2, H / 2, doorZ]}>
               <boxGeometry args={[4.8, H, 0.3]} />
               <meshStandardMaterial
                 map={id === 6 || id === 7 ? rustTex : wallTex}
-                color={theme.palette.primary}
-                roughness={theme.surfaces.wallRoughness}
+                roughness={0.88}
               />
             </mesh>
             <mesh position={[3.2, H / 2, doorZ]}>
               <boxGeometry args={[4.8, H, 0.3]} />
               <meshStandardMaterial
                 map={id === 6 || id === 7 ? rustTex : wallTex}
-                color={theme.palette.primary}
-                roughness={theme.surfaces.wallRoughness}
+                roughness={0.88}
               />
             </mesh>
             <mesh position={[0, 3.3, doorZ]}>
               <boxGeometry args={[1.8, 1.2, 0.3]} />
-              <meshStandardMaterial
-                map={wallTex}
-                color={theme.palette.primary}
-                roughness={theme.surfaces.wallRoughness}
-              />
+              <meshStandardMaterial map={wallTex} roughness={0.88} />
             </mesh>
 
             {id !== 12 && (
@@ -312,17 +300,17 @@ export const TenRoomsWorld: React.FC = () => {
               <>
                 <FlickeringLight
                   position={[0, H - 0.1, isLowQuality ? midZ : midZ + 2.8]}
-                  color={theme.lighting.fixtureColor}
-                  intensity={isLowQuality ? theme.lighting.fixtureIntensity * 1.2 : theme.lighting.fixtureIntensity}
-                  distance={isLowQuality ? theme.lighting.fixtureDistance + 1 : theme.lighting.fixtureDistance}
+                  color={m.accentColor}
+                  intensity={isLowQuality ? 2.1 : 1.65}
+                  distance={isLowQuality ? 14 : 12}
                   flickerSpeed={0.8 + id * 0.12}
                 />
                 {!isLowQuality && (
                   <FlickeringLight
                     position={[0, H - 0.1, midZ - 2.8]}
-                    color={theme.lighting.accentGlowColor}
-                    intensity={theme.lighting.fixtureIntensity * 0.85}
-                    distance={theme.lighting.fixtureDistance}
+                    color={m.accentColor}
+                    intensity={1.45}
+                    distance={12}
                     flickerSpeed={1.1 + id * 0.1}
                   />
                 )}

@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import { useGameStore } from '../../store/gameStore';
 import { textureGenerator } from '../../systems/TextureGenerator';
 import { lightingController } from '../../systems/LightingController';
-import { getRoomTheme } from '../../data/roomThemes';
 
 interface HorrorDoorProps {
   doorId: string;
@@ -349,43 +348,23 @@ export const WallWriting: React.FC<{
 
 export const DustParticles: React.FC = () => {
   const quality = useGameStore((s) => s.settings.graphicsQuality);
-  const currentLevel = useGameStore((s) => s.currentLevel);
-  const count = quality === 'low' ? 60 : quality === 'medium' ? 160 : 340;
+  const count = quality === 'low' ? 60 : quality === 'medium' ? 160 : 360;
   const pointsRef = useRef<THREE.Points>(null);
-  const matRef = useRef<THREE.PointsMaterial>(null);
-  const targetColorRef = useRef(new THREE.Color('#9aa3a0'));
-
-  const themeParticles = useMemo(() => getRoomTheme(currentLevel).particles, [currentLevel]);
 
   const positions = useMemo(() => {
     const arr = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-      arr[i * 3] = (Math.random() - 0.5) * 14;
+      arr[i * 3] = (Math.random() - 0.5) * 16;
       arr[i * 3 + 1] = 0.2 + Math.random() * 3.4;
-      arr[i * 3 + 2] = 6 - Math.random() * 190;
+      arr[i * 3 + 2] = 6 - Math.random() * 156;
     }
     return arr;
   }, [count]);
 
-  useFrame(({ clock }, rawDelta) => {
+  useFrame(({ clock }) => {
     if (useGameStore.getState().phase !== 'playing') return;
-    const t = clock.getElapsedTime();
     if (pointsRef.current) {
-      pointsRef.current.position.y =
-        Math.sin(t * themeParticles.driftSpeed) * 0.14 +
-        ((t * themeParticles.riseSpeed) % 0.45) -
-        0.22;
-    }
-    if (matRef.current) {
-      const alpha = 1 - Math.exp(-3.0 * Math.min(rawDelta, 0.05));
-      targetColorRef.current.set(themeParticles.color);
-      matRef.current.color.lerp(targetColorRef.current, alpha);
-      matRef.current.size = THREE.MathUtils.lerp(matRef.current.size, themeParticles.size, alpha);
-      matRef.current.opacity = THREE.MathUtils.lerp(
-        matRef.current.opacity,
-        themeParticles.opacity,
-        alpha
-      );
+      pointsRef.current.position.y = Math.sin(clock.getElapsedTime() * 0.4) * 0.12;
     }
   });
 
@@ -400,11 +379,10 @@ export const DustParticles: React.FC = () => {
         />
       </bufferGeometry>
       <pointsMaterial
-        ref={matRef}
-        color={themeParticles.color}
-        size={themeParticles.size}
+        color="#9aa3a0"
+        size={0.045}
         transparent
-        opacity={themeParticles.opacity}
+        opacity={0.42}
         depthWrite={false}
       />
     </points>
