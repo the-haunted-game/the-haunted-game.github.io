@@ -236,15 +236,17 @@ class ElevatorControllerImpl {
     const reducedFlashing = state.settings.reducedFlashing;
     const motionScale = reducedMotion ? 0.35 : 1.0;
 
-    // Smoothly guide player into cabin center during first 1.2s (no abrupt snap)
+    // Smoothly guide player into cabin standing position (slightly aft of center at z=-166.55 so
+    // floor, side walls, handrails, sliding doors & LED indicator are all clearly framed in portrait & landscape)
+    const standZ = ELEVATOR_CABIN_CENTER[2] + 0.35;
     if (t <= 1.25) {
       const alpha = Math.min(1, t / 1.15);
       const ease = 1 - Math.pow(1 - alpha, 3);
       playerRuntime.position.x = this.entryStartX + (ELEVATOR_CABIN_CENTER[0] - this.entryStartX) * ease;
-      playerRuntime.position.z = this.entryStartZ + (ELEVATOR_CABIN_CENTER[2] - this.entryStartZ) * ease;
+      playerRuntime.position.z = this.entryStartZ + (standZ - this.entryStartZ) * ease;
     } else {
       playerRuntime.position.x = ELEVATOR_CABIN_CENTER[0];
-      playerRuntime.position.z = ELEVATOR_CABIN_CENTER[2];
+      playerRuntime.position.z = standZ;
     }
 
     // Synchronize supplied ./audio/elevator-sound.mp3 volume naturally with descent phases & arrival fade-out

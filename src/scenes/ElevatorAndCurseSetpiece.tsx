@@ -106,10 +106,11 @@ export const ElevatorAndCurseSetpiece: React.FC = () => {
     if (northRightDoorRef.current) northRightDoorRef.current.position.x = 0.425 + northSlide;
 
     if (cabinLightRef.current) {
-      cabinLightRef.current.intensity = frame.lightIntensity * 2.1;
+      // Physically calibrated PBR interior cabin light so floor, walls, handrails & doors are clearly visible
+      cabinLightRef.current.intensity = frame.lightIntensity * 9.5;
     }
     if (bulbMatRef.current) {
-      bulbMatRef.current.emissiveIntensity = frame.lightIntensity * 2.4;
+      bulbMatRef.current.emissiveIntensity = frame.lightIntensity * 1.65;
     }
 
     if (frame.floorLabel !== lastFloorLabelRef.current) {
@@ -152,68 +153,95 @@ export const ElevatorAndCurseSetpiece: React.FC = () => {
 
       {/* Moving / Vibrating Enclosed Elevator Cabin Group (zero gaps on all 6 faces) */}
       <group ref={cabinRef} position={[0, 0, -166.9]}>
-        {/* Solid Steel Floor Slab */}
+        {/* Solid Steel Floor Slab (weathered matte dark steel so floor is clearly visible beneath player) */}
         <mesh position={[0, -0.02, 0]} receiveShadow>
           <boxGeometry args={[2.78, 0.08, 2.94]} />
-          <meshStandardMaterial color="#1f2123" metalness={0.65} roughness={0.58} />
+          <meshStandardMaterial color="#2a2d30" metalness={0.32} roughness={0.76} />
         </mesh>
-        {/* Solid Steel Ceiling Slab */}
+        {/* Subtle Steel Floor Threshold & Ribbed Safety Strips (clear 3D floor perspective) */}
+        {[-1.24, -0.45, 0.45, 1.24].map((fz, i) => (
+          <mesh key={`floor_rib_${i}`} position={[0, 0.025, fz]}>
+            <boxGeometry args={[2.56, 0.012, 0.08]} />
+            <meshStandardMaterial color="#1b1d1f" metalness={0.5} roughness={0.65} />
+          </mesh>
+        ))}
+
+        {/* Solid Steel Ceiling Slab + Recessed Ceiling Frame */}
         <mesh position={[0, 2.92, 0]}>
           <boxGeometry args={[2.78, 0.08, 2.94]} />
-          <meshStandardMaterial color="#17191b" metalness={0.5} roughness={0.72} />
+          <meshStandardMaterial color="#1e2022" metalness={0.35} roughness={0.78} />
         </mesh>
+
         {/* Solid West & East Rusted Steel Cabin Interior Walls (overlap floor, ceiling & front/rear jambs) */}
         <mesh position={[-1.33, 1.44, 0]}>
           <boxGeometry args={[0.1, 2.96, 2.94]} />
-          <meshStandardMaterial color="#2a2826" metalness={0.55} roughness={0.66} />
+          <meshStandardMaterial color="#302d2a" metalness={0.35} roughness={0.74} />
         </mesh>
         <mesh position={[1.33, 1.44, 0]}>
           <boxGeometry args={[0.1, 2.96, 2.94]} />
-          <meshStandardMaterial color="#2a2826" metalness={0.55} roughness={0.66} />
+          <meshStandardMaterial color="#302d2a" metalness={0.35} roughness={0.74} />
         </mesh>
+
+        {/* Vertical Interior Cabin Wall Panel Ribs & Kickplates (unmistakable 3D elevator depth) */}
+        {[-1, 1].map((side) => (
+          <group key={`wall_detail_${side}`}>
+            {/* Lower Steel Kickplate */}
+            <mesh position={[side * 1.27, 0.24, 0]}>
+              <boxGeometry args={[0.025, 0.44, 2.68]} />
+              <meshStandardMaterial color="#212325" metalness={0.48} roughness={0.68} />
+            </mesh>
+            {/* Vertical Panel Dividers */}
+            {[-0.88, 0, 0.88].map((rz, idx) => (
+              <mesh key={idx} position={[side * 1.27, 1.44, rz]}>
+                <boxGeometry args={[0.03, 2.86, 0.05]} />
+                <meshStandardMaterial color="#1c1a18" metalness={0.5} roughness={0.65} />
+              </mesh>
+            ))}
+          </group>
+        ))}
 
         {/* Solid North Face Left/Right Return Jambs & Top Transom Header (seals left/right/top gaps around doors) */}
         <mesh position={[-1.08, 1.44, -1.42]}>
           <boxGeometry args={[0.58, 2.96, 0.1]} />
-          <meshStandardMaterial color="#262423" metalness={0.6} roughness={0.62} />
+          <meshStandardMaterial color="#272524" metalness={0.38} roughness={0.72} />
         </mesh>
         <mesh position={[1.08, 1.44, -1.42]}>
           <boxGeometry args={[0.58, 2.96, 0.1]} />
-          <meshStandardMaterial color="#262423" metalness={0.6} roughness={0.62} />
+          <meshStandardMaterial color="#272524" metalness={0.38} roughness={0.72} />
         </mesh>
         <mesh position={[0, 2.77, -1.42]}>
           <boxGeometry args={[2.76, 0.3, 0.1]} />
-          <meshStandardMaterial color="#232221" metalness={0.62} roughness={0.6} />
+          <meshStandardMaterial color="#242322" metalness={0.4} roughness={0.7} />
         </mesh>
 
         {/* Solid South Face Left/Right Return Jambs & Top Transom Header (seals Room 12 side completely) */}
         <mesh position={[-1.08, 1.44, 1.42]}>
           <boxGeometry args={[0.58, 2.96, 0.1]} />
-          <meshStandardMaterial color="#262423" metalness={0.6} roughness={0.62} />
+          <meshStandardMaterial color="#272524" metalness={0.38} roughness={0.72} />
         </mesh>
         <mesh position={[1.08, 1.44, 1.42]}>
           <boxGeometry args={[0.58, 2.96, 0.1]} />
-          <meshStandardMaterial color="#262423" metalness={0.6} roughness={0.62} />
+          <meshStandardMaterial color="#272524" metalness={0.38} roughness={0.72} />
         </mesh>
         <mesh position={[0, 2.77, 1.42]}>
           <boxGeometry args={[2.76, 0.3, 0.1]} />
-          <meshStandardMaterial color="#232221" metalness={0.62} roughness={0.6} />
+          <meshStandardMaterial color="#242322" metalness={0.4} roughness={0.7} />
         </mesh>
 
         {/* Metallic Handrails on Both Cabin Walls */}
         <mesh position={[-1.2, 0.98, 0]} rotation={[Math.PI / 2, 0, 0]}>
           <cylinderGeometry args={[0.024, 0.024, 2.2, 8]} />
-          <meshStandardMaterial color="#6e6a64" metalness={0.85} roughness={0.32} />
+          <meshStandardMaterial color="#6e6a64" metalness={0.75} roughness={0.38} />
         </mesh>
         <mesh position={[1.2, 0.98, 0]} rotation={[Math.PI / 2, 0, 0]}>
           <cylinderGeometry args={[0.024, 0.024, 2.2, 8]} />
-          <meshStandardMaterial color="#6e6a64" metalness={0.85} roughness={0.32} />
+          <meshStandardMaterial color="#6e6a64" metalness={0.75} roughness={0.38} />
         </mesh>
 
         {/* Interior Elevator Floor Button Panel (East Wall) */}
         <mesh position={[1.26, 1.32, -0.82]}>
           <boxGeometry args={[0.05, 0.56, 0.24]} />
-          <meshStandardMaterial color="#1a1c1e" metalness={0.7} roughness={0.4} />
+          <meshStandardMaterial color="#1a1c1e" metalness={0.55} roughness={0.52} />
         </mesh>
         {[-0.14, -0.05, 0.04, 0.13].map((by, i) => (
           <mesh key={i} position={[1.23, 1.32 + by, -0.82]}>
@@ -226,9 +254,13 @@ export const ElevatorAndCurseSetpiece: React.FC = () => {
           </mesh>
         ))}
 
-        {/* Abnormal LED Floor Indicator Display mounted cleanly on North Transom Header */}
-        <mesh position={[0, 2.76, -1.36]}>
-          <planeGeometry args={[0.62, 0.22]} />
+        {/* Abnormal LED Floor Indicator Display mounted cleanly in front of North Transom Header */}
+        <mesh position={[0, 2.74, -1.31]}>
+          <boxGeometry args={[0.68, 0.26, 0.05]} />
+          <meshStandardMaterial color="#151618" metalness={0.6} roughness={0.5} />
+        </mesh>
+        <mesh position={[0, 2.74, -1.28]}>
+          <planeGeometry args={[0.62, 0.21]} />
           <meshBasicMaterial map={floorTex} toneMapped={false} />
         </mesh>
 
@@ -244,31 +276,47 @@ export const ElevatorAndCurseSetpiece: React.FC = () => {
         </mesh>
         <pointLight
           ref={cabinLightRef}
-          position={[0, 2.6, 0]}
+          position={[0, 2.55, 0]}
           color="#ffd2a0"
-          intensity={1.8}
-          distance={6.0}
-          decay={2}
+          intensity={9.5}
+          distance={7.5}
+          decay={1.65}
         />
 
-        {/* Twin Sliding Steel Doors — South Face (Room 12 side, overlaps jambs & center seam when closed) */}
+        {/* Twin Sliding Steel Doors — South Face (Room 12 side, matte weathered steel with dark center rubber seam) */}
         <mesh ref={southLeftDoorRef} position={[-0.425, 1.33, 1.36]}>
           <boxGeometry args={[0.86, 2.68, 0.07]} />
-          <meshStandardMaterial color="#34373a" metalness={0.72} roughness={0.48} />
+          <meshStandardMaterial color="#2c2f32" metalness={0.34} roughness={0.74} />
+          <mesh position={[0.42, 0, -0.04]}>
+            <boxGeometry args={[0.03, 2.66, 0.02]} />
+            <meshStandardMaterial color="#111214" roughness={0.92} />
+          </mesh>
         </mesh>
         <mesh ref={southRightDoorRef} position={[0.425, 1.33, 1.36]}>
           <boxGeometry args={[0.86, 2.68, 0.07]} />
-          <meshStandardMaterial color="#34373a" metalness={0.72} roughness={0.48} />
+          <meshStandardMaterial color="#2c2f32" metalness={0.34} roughness={0.74} />
+          <mesh position={[-0.42, 0, -0.04]}>
+            <boxGeometry args={[0.03, 2.66, 0.02]} />
+            <meshStandardMaterial color="#111214" roughness={0.92} />
+          </mesh>
         </mesh>
 
-        {/* Twin Sliding Steel Doors — North Face (opens directly into Room 13 — THE CURSE!) */}
+        {/* Twin Sliding Steel Doors — North Face (opens into Room 13, matte weathered steel with dark center rubber seam) */}
         <mesh ref={northLeftDoorRef} position={[-0.425, 1.33, -1.36]}>
           <boxGeometry args={[0.86, 2.68, 0.07]} />
-          <meshStandardMaterial color="#34373a" metalness={0.72} roughness={0.48} />
+          <meshStandardMaterial color="#2c2f32" metalness={0.34} roughness={0.74} />
+          <mesh position={[0.42, 0, 0.04]}>
+            <boxGeometry args={[0.03, 2.66, 0.02]} />
+            <meshStandardMaterial color="#111214" roughness={0.92} />
+          </mesh>
         </mesh>
         <mesh ref={northRightDoorRef} position={[0.425, 1.33, -1.36]}>
           <boxGeometry args={[0.86, 2.68, 0.07]} />
-          <meshStandardMaterial color="#34373a" metalness={0.72} roughness={0.48} />
+          <meshStandardMaterial color="#2c2f32" metalness={0.34} roughness={0.74} />
+          <mesh position={[-0.42, 0, 0.04]}>
+            <boxGeometry args={[0.03, 2.66, 0.02]} />
+            <meshStandardMaterial color="#111214" roughness={0.92} />
+          </mesh>
         </mesh>
       </group>
 
