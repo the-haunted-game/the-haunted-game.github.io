@@ -57,17 +57,42 @@ export const EndingScreen: React.FC = () => {
     setPhase('intro');
   };
 
+  const isMobile = orientation.isMobile;
+  const isMobilePortrait = isMobile && !isMobileLandscape;
+
   return (
-    <div className="fixed inset-0 z-50 bg-[#030303] flex flex-col items-center justify-center px-6 text-center overflow-y-auto">
+    <div
+      className="fixed inset-0 z-50 h-[100vh] h-[100dvh] w-full bg-[#030303] flex flex-col items-center justify-center text-center overflow-hidden box-border"
+      style={{
+        paddingTop: 'max(0.5rem, env(safe-area-inset-top))',
+        paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))',
+        paddingLeft: 'max(1rem, env(safe-area-inset-left))',
+        paddingRight: 'max(1rem, env(safe-area-inset-right))',
+      }}
+    >
       <div className="horror-grain absolute inset-0 opacity-60 pointer-events-none" />
       <div className="blood-vignette absolute inset-0 opacity-45 pointer-events-none" />
 
-      <div className="relative z-10 max-w-xl w-full py-10">
+      <div
+        className={`relative z-10 w-full min-h-0 flex flex-col items-center justify-center ${
+          isMobileLandscape
+            ? 'max-w-[min(92vw,680px)] py-1'
+            : isMobilePortrait
+              ? 'max-w-md py-3'
+              : 'max-w-xl py-10'
+        }`}
+      >
         <motion.p
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 1.4 }}
-          className="font-cinzel text-sm sm:text-lg tracking-[0.34em] text-[#C9C9C9] uppercase mb-4"
+          className={`font-cinzel tracking-[0.34em] text-[#C9C9C9] uppercase ${
+            isMobileLandscape
+              ? 'text-[10px] mb-1'
+              : isMobilePortrait
+                ? 'text-xs mb-2.5'
+                : 'text-sm sm:text-lg mb-4'
+          }`}
         >
           YOU FOUND THE WAY OUT.
         </motion.p>
@@ -77,7 +102,13 @@ export const EndingScreen: React.FC = () => {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 1.4 }}
-            className="font-cinzel text-base sm:text-xl tracking-[0.28em] text-[#cc2626] uppercase mb-8"
+            className={`font-cinzel tracking-[0.28em] text-[#cc2626] uppercase ${
+              isMobileLandscape
+                ? 'text-xs mb-2.5'
+                : isMobilePortrait
+                  ? 'text-sm mb-5'
+                  : 'text-base sm:text-xl mb-8'
+            }`}
           >
             BUT YOU WERE NEVER ALONE.
           </motion.p>
@@ -88,61 +119,138 @@ export const EndingScreen: React.FC = () => {
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 1.5 }}
+            className="w-full"
           >
-            <h1 className="font-creepster text-6xl sm:text-8xl tracking-[0.14em] text-[#C9C9C9] text-glow-red mb-1">
+            <h1
+              className={`font-creepster tracking-[0.14em] text-[#C9C9C9] text-glow-red ${
+                isMobileLandscape
+                  ? 'text-[clamp(2.2rem,10.5dvh,3.4rem)] leading-none mb-0.5'
+                  : isMobilePortrait
+                    ? 'text-[clamp(2.75rem,12vw,4rem)] leading-tight mb-1'
+                    : 'text-6xl sm:text-8xl mb-1'
+              }`}
+            >
               THE HAUNTED
             </h1>
-            <p className="font-cinzel text-xs tracking-[0.55em] text-[#A00000] uppercase mb-8">
+            <p
+              className={`font-cinzel tracking-[0.55em] text-[#A00000] uppercase ${
+                isMobileLandscape
+                  ? 'text-[10px] mb-3'
+                  : isMobilePortrait
+                    ? 'text-[11px] mb-5'
+                    : 'text-xs mb-8'
+              }`}
+            >
               THE END
             </p>
 
-            <div className="grid grid-cols-3 gap-4 border-y border-[#252525] py-5 mb-9 font-cinzel">
+            <div
+              className={`grid grid-cols-3 border-y border-[#252525] font-cinzel ${
+                isMobileLandscape
+                  ? 'gap-3 py-2.5 mb-3.5'
+                  : isMobilePortrait
+                    ? 'gap-2.5 py-3.5 mb-6'
+                    : 'gap-4 py-5 mb-9'
+              }`}
+            >
               <div>
-                <div className="text-xl sm:text-2xl text-[#C9C9C9]">
+                <div
+                  className={`text-[#C9C9C9] ${
+                    isMobileLandscape ? 'text-lg' : isMobilePortrait ? 'text-xl' : 'text-xl sm:text-2xl'
+                  }`}
+                >
                   {mins}:{secs.toString().padStart(2, '0')}
                 </div>
-                <div className="text-[10px] tracking-[0.2em] text-[#666] uppercase mt-1">
+                <div
+                  className={`tracking-[0.18em] text-[#666] uppercase mt-0.5 ${
+                    isMobileLandscape ? 'text-[9px]' : 'text-[10px]'
+                  }`}
+                >
                   Completion Time
                 </div>
               </div>
               <div>
-                <div className="text-xl sm:text-2xl text-[#A00000]">{triggeredScares.length}</div>
-                <div className="text-[10px] tracking-[0.2em] text-[#666] uppercase mt-1">
+                <div
+                  className={`text-[#A00000] ${
+                    isMobileLandscape ? 'text-lg' : isMobilePortrait ? 'text-xl' : 'text-xl sm:text-2xl'
+                  }`}
+                >
+                  {triggeredScares.length}
+                </div>
+                <div
+                  className={`tracking-[0.18em] text-[#666] uppercase mt-0.5 ${
+                    isMobileLandscape ? 'text-[9px]' : 'text-[10px]'
+                  }`}
+                >
                   Scares Survived
                 </div>
               </div>
               <div>
-                <div className="text-xl sm:text-2xl text-[#d4af37]">
+                <div
+                  className={`text-[#d4af37] ${
+                    isMobileLandscape ? 'text-lg' : isMobilePortrait ? 'text-xl' : 'text-xl sm:text-2xl'
+                  }`}
+                >
                   {discoveredSecrets.length} / 3
                 </div>
-                <div className="text-[10px] tracking-[0.2em] text-[#666] uppercase mt-1">
+                <div
+                  className={`tracking-[0.18em] text-[#666] uppercase mt-0.5 ${
+                    isMobileLandscape ? 'text-[9px]' : 'text-[10px]'
+                  }`}
+                >
                   Secrets Found
                 </div>
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5">
+            <div
+              className={`flex items-center justify-center ${
+                isMobileLandscape
+                  ? 'flex-row gap-2.5'
+                  : isMobilePortrait
+                    ? 'flex-col gap-2.5'
+                    : 'flex-col sm:flex-row gap-3.5'
+              }`}
+            >
               <button
                 onClick={handleRestart}
-                className="btn-blood w-full sm:w-auto px-7 py-3.5 rounded-sm font-cinzel text-xs tracking-[0.25em] text-[#f0eaea] uppercase inline-flex items-center justify-center gap-2.5 cursor-pointer"
+                className={`btn-blood rounded-sm font-cinzel tracking-[0.22em] text-[#f0eaea] uppercase inline-flex items-center justify-center gap-2 cursor-pointer touch-manipulation ${
+                  isMobileLandscape
+                    ? 'px-4 py-2 text-[10px]'
+                    : isMobilePortrait
+                      ? 'w-full px-6 py-3 text-xs'
+                      : 'w-full sm:w-auto px-7 py-3.5 text-xs'
+                }`}
               >
-                <RotateCcw className="w-4 h-4" />
+                <RotateCcw className={isMobileLandscape ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
                 PLAY AGAIN
               </button>
 
               <button
                 onClick={handleMainMenu}
-                className="w-full sm:w-auto px-6 py-3.5 border border-[#2c2c2c] hover:border-[#650000] bg-[#0b0b0b] font-cinzel text-xs tracking-[0.22em] text-[#C9C9C9] uppercase inline-flex items-center justify-center gap-2.5 transition-colors cursor-pointer"
+                className={`border border-[#2c2c2c] hover:border-[#650000] bg-[#0b0b0b] font-cinzel tracking-[0.2em] text-[#C9C9C9] uppercase inline-flex items-center justify-center gap-2 transition-colors cursor-pointer touch-manipulation ${
+                  isMobileLandscape
+                    ? 'px-4 py-2 text-[10px]'
+                    : isMobilePortrait
+                      ? 'w-full px-6 py-3 text-xs'
+                      : 'w-full sm:w-auto px-6 py-3.5 text-xs'
+                }`}
               >
-                <Home className="w-4 h-4" />
+                <Home className={isMobileLandscape ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
                 MAIN MENU
               </button>
 
               <button
                 onClick={() => setShowCredits(true)}
-                className="w-full sm:w-auto px-6 py-3.5 border border-[#2c2c2c] hover:border-[#650000] bg-[#0b0b0b] font-cinzel text-xs tracking-[0.22em] text-[#999] hover:text-[#C9C9C9] uppercase inline-flex items-center justify-center gap-2.5 transition-colors cursor-pointer"
+                className={`border border-[#2c2c2c] hover:border-[#650000] bg-[#0b0b0b] font-cinzel tracking-[0.2em] text-[#999] hover:text-[#C9C9C9] uppercase inline-flex items-center justify-center gap-2 transition-colors cursor-pointer touch-manipulation ${
+                  isMobileLandscape
+                    ? 'px-4 py-2 text-[10px]'
+                    : isMobilePortrait
+                      ? 'w-full px-6 py-3 text-xs'
+                      : 'w-full sm:w-auto px-6 py-3.5 text-xs'
+                }`}
               >
-                <Film className="w-4 h-4" />
+                <Film className={isMobileLandscape ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
                 CREDITS
               </button>
             </div>
